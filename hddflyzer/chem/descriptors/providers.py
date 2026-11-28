@@ -7,11 +7,166 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 import hashlib
+import inspect
 import json
+import math
 from pathlib import Path
 
 
 INVENTORY_SCHEMA_VERSION = "1.0"
+
+
+@dataclass(frozen=True)
+class ProviderParameterEvidence:
+    """Observed callable-signature evidence, never an invocation contract.
+
+    The evidence records only what Python introspection exposes.  Defaults are
+    not injected into provider calls, opaque values are not serialized, and an
+    unavailable signature remains explicitly unknown.
+    """
+
+    molecule_argument: str | None
+    known_defaults: tuple[tuple[str, object], ...]
+    opaque_defaults: tuple[str, ...]
+    required_extra_parameters: tuple[str, ...]
+    variadic_parameters: tuple[str, ...]
+    signature_available: bool
+    non_finite_defaults: tuple[tuple[str, str], ...] = ()
+    introspection_error_type: str | None = None
+
+    @property
+    def introspection_status(self) -> str:
+        return "inspectable" if self.signature_available else "uninspectable"
+
+    def to_dict(self) -> dict:
+        """Preserve the Increment 02 expansion-artifact evidence schema."""
+
+        return {
+            "catalog_contract": "no configurable parameters exposed",
+            "signature_available": self.signature_available,
+            "molecule_argument": self.molecule_argument,
+            "known_defaults": dict(self.known_defaults),
+            "opaque_defaults": list(self.opaque_defaults),
+            "required_extra_parameters": list(self.required_extra_parameters),
+            "variadic_parameters": list(self.variadic_parameters),
+        }
+
+    def to_execution_dict(
+        self, exposed_parameter_names: tuple[str, ...]
+    ) -> dict[str, object]:
+        """Describe signature evidence separately from registered overrides."""
+
+        exposed = tuple(exposed_parameter_names)
+        if not self.signature_available:
+            contract_status = "unknown_uninspectable"
+        elif set(self.required_extra_parameters) - set(exposed):
+            contract_status = "unresolved_required_parameters"
+        elif (
+            self.non_finite_defaults
+            or self.opaque_defaults
+            or self.variadic_parameters
+        ):
+            contract_status = "partially_inspected"
+        else:
+            contract_status = "signature_observed"
+        return {
+            "introspection_status": self.introspection_status,
+            "contract_status": contract_status,
+            "evidence_only": True,
+            "defaults_injected": False,
+            "molecule_argument": self.molecule_argument,
+            "known_defaults": dict(self.known_defaults),
+            "non_finite_defaults": dict(self.non_finite_defaults),
+            "opaque_defaults": list(self.opaque_defaults),
+            "required_extra_parameters": list(self.required_extra_parameters),
+            "variadic_parameters": list(self.variadic_parameters),
+            "registered_parameter_names": list(exposed),
+            "introspection_error_type": self.introspection_error_type,
+        }
+
+
+def inspect_provider_parameter_evidence(
+    calculator: object | None,
+) -> ProviderParameterEvidence:
+    """Inspect one provider callable without executing it or inventing defaults."""
+
+    if not callable(calculator):
+        return ProviderParameterEvidence(None, (), (), (), (), False)
+    try:
+        parameters = tuple(inspect.signature(calculator).parameters.values())
+    except Exception as exc:
+        return ProviderParameterEvidence(
+            None,
+            (),
+            (),
+            (),
+            (),
+            False,
+            introspection_error_type=type(exc).__name__,
+        )
+
+    molecule_argument = None
+    known_defaults = []
+    non_finite_defaults = []
+    opaque_defaults = []
+    required_extra = []
+    variadic = []
+    try:
+        for parameter in parameters:
+            if parameter.kind in (
+                inspect.Parameter.VAR_POSITIONAL,
+                inspect.Parameter.VAR_KEYWORD,
+            ):
+                variadic.append(parameter.name)
+                continue
+            if molecule_argument is None:
+                molecule_argument = parameter.name
+                continue
+            default = parameter.default
+            if default is inspect.Parameter.empty:
+                required_extra.append(parameter.name)
+            elif default is None:
+                known_defaults.append((parameter.name, None))
+            elif isinstance(default, bool):
+                known_defaults.append((parameter.name, bool(default)))
+            elif isinstance(default, int):
+                known_defaults.append((parameter.name, int(default)))
+            elif isinstance(default, float):
+                normalized = float(default)
+                if math.isnan(normalized):
+                    non_finite_defaults.append((parameter.name, "nan"))
+                elif math.isinf(normalized):
+                    classification = (
+                        "positive_infinity"
+                        if normalized > 0
+                        else "negative_infinity"
+                    )
+                    non_finite_defaults.append((parameter.name, classification))
+                else:
+                    known_defaults.append((parameter.name, normalized))
+            elif isinstance(default, str):
+                known_defaults.append((parameter.name, str(default)))
+            else:
+                opaque_defaults.append(parameter.name)
+    except Exception as exc:
+        return ProviderParameterEvidence(
+            None,
+            (),
+            (),
+            (),
+            (),
+            False,
+            introspection_error_type=type(exc).__name__,
+        )
+    return ProviderParameterEvidence(
+        molecule_argument=molecule_argument,
+        known_defaults=tuple(known_defaults),
+        opaque_defaults=tuple(opaque_defaults),
+        required_extra_parameters=tuple(required_extra),
+        variadic_parameters=tuple(variadic),
+        signature_available=True,
+        non_finite_defaults=tuple(non_finite_defaults),
+    )
 
 
 @dataclass(frozen=True)

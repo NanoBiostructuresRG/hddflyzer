@@ -117,6 +117,20 @@ def _json_payload(value):
     return value
 
 
+def materialize_parameters(
+    parameters: tuple[tuple[str, object], ...],
+) -> dict[str, object]:
+    """Return a fresh ordinary-JSON mapping for a parameter snapshot.
+
+    Profile requests retain immutable snapshots so callers cannot mutate a
+    resolved configuration.  Calculation providers, however, must receive
+    fresh ``dict``/``list`` objects on every invocation.  This helper is the
+    shared boundary between those two representations.
+    """
+
+    return {name: _json_payload(value) for name, value in parameters}
+
+
 @dataclass(frozen=True)
 class DescriptorRequest:
     """One ordered descriptor reference and its configuration parameters."""
@@ -567,9 +581,7 @@ def resolve_profile(
         "descriptors": [
             {
                 "definition": item.definition.identity_payload(),
-                "parameters": {
-                    name: _json_payload(value) for name, value in item.parameters
-                },
+                "parameters": materialize_parameters(item.parameters),
             }
             for item in resolved
         ],

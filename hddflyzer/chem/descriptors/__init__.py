@@ -2,10 +2,9 @@
 
 """Descriptor catalog and representation profiles for HDDFlyzer.
 
-This package does not implement or integrate the unified calculation engine.
 It separates raw provider discovery, curated descriptor definitions, catalog
-registration, and profile selection so that the engine can be added in a
-later reviewed increment.
+registration, profile selection, and the unified in-memory calculation engine.
+The engine is intentionally not integrated with legacy CSV/CLI workflows.
 """
 
 from .catalog import (
@@ -34,6 +33,28 @@ from .full_catalog import (
     catalog_canonical_fingerprint,
     full_catalog_expansion_document,
 )
+from .engine import (
+    BatchResult,
+    DescriptorEngine,
+    DescriptorEngineError,
+    DescriptorReason,
+    DescriptorResult,
+    DescriptorResultStatus,
+    DuplicateMoleculeIdentifierError,
+    ExecutionContext,
+    ExecutionDescriptorContext,
+    ExecutionMode,
+    InvalidMoleculeIdentifierError,
+    MoleculeInput,
+    MoleculeResult,
+    calculate_batch,
+    calculate_molecule,
+)
+from .diagnostics import (
+    DIAGNOSTIC_PANEL,
+    build_increment03_diagnostic_report,
+    diagnostic_report_json,
+)
 from .model import (
     AvailabilityStatus,
     DescriptorDefinition,
@@ -58,13 +79,16 @@ from .profiles import (
     UnsupportedProfileError,
     build_complete_rdkit_profile,
     make_custom_profile,
+    materialize_parameters,
     resolve_profile,
 )
 from .providers import (
+    ProviderParameterEvidence,
     RdkitInventory,
     RdkitInventoryEntry,
     build_safe_rdkit_registry,
     discover_rdkit_inventory,
+    inspect_provider_parameter_evidence,
     load_rdkit_inventory,
 )
 
@@ -72,21 +96,36 @@ __all__ = [
     "AmbiguousDescriptorError",
     "AvailabilityStatus",
     "BUILTIN_PROFILES",
+    "BatchResult",
     "COMPLETE_RDKIT_PROFILE_ID",
     "DescriptorCatalog",
     "DescriptorCatalogError",
     "DescriptorDefinition",
+    "DescriptorEngine",
+    "DescriptorEngineError",
+    "DescriptorReason",
     "DescriptorRequest",
+    "DescriptorResult",
+    "DescriptorResultStatus",
+    "DIAGNOSTIC_PANEL",
     "Dimensionality",
     "DuplicateDescriptorError",
     "DuplicateProfileDescriptorError",
+    "DuplicateMoleculeIdentifierError",
+    "ExecutionContext",
+    "ExecutionDescriptorContext",
+    "ExecutionMode",
     "FullCatalogCollisionError",
     "FullCatalogError",
     "FullCatalogReconciliation",
     "ImplementationStatus",
     "IncompatibleRdkitInventoryError",
     "LEGACY_DESCRIPTOR_IDS",
+    "InvalidMoleculeIdentifierError",
+    "MoleculeInput",
+    "MoleculeResult",
     "ProfileDefinition",
+    "ProviderParameterEvidence",
     "ProfileProvenance",
     "ProfileProvenanceError",
     "OutputNameCollisionError",
@@ -107,12 +146,18 @@ __all__ = [
     "build_legacy_catalog",
     "build_legacy_definitions",
     "build_safe_rdkit_registry",
+    "build_increment03_diagnostic_report",
+    "calculate_batch",
+    "calculate_molecule",
     "catalog_canonical_fingerprint",
     "discover_rdkit_inventory",
+    "diagnostic_report_json",
     "legacy_reconciliation_document",
     "load_rdkit_inventory",
     "make_custom_profile",
+    "materialize_parameters",
     "full_catalog_expansion_document",
+    "inspect_provider_parameter_evidence",
     "reconcile_legacy_descriptors",
     "resolve_profile",
     "validate_rdkit_inventory_runtime",

@@ -171,7 +171,9 @@ resolved_custom = resolve_profile(custom, catalog)
 print(resolved_custom.descriptor_ids)
 ```
 
-These examples resolve metadata only; they do not calculate descriptors.
+These examples resolve metadata only. The separately documented Increment 03
+engine consumes the resolved catalog/profile architecture without changing
+these definitions or profile states.
 
 ## Evidence export and package resources
 
@@ -235,8 +237,9 @@ status is still `not_reviewed`.
 
 ## Known limitations
 
-- The historical engine still substitutes some errors with zero; this
-  increment catalogs the problem but does not fix or integrate the engine.
+- The legacy integrated calculation path still substitutes some errors with
+  zero. Increment 03 adds a reliable in-memory engine, but deliberately does
+  not migrate or modify that legacy path.
 - No descriptor has been newly scientifically validated by registry discovery.
 - The 168 newly registered descriptors remain technical candidates, even when
   their live callable identity is structurally verified.

@@ -18,7 +18,6 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 import hashlib
-import inspect
 import json
 
 from .catalog import DescriptorCatalog
@@ -32,10 +31,12 @@ from .model import (
     SupportStatus,
 )
 from .providers import (
+    ProviderParameterEvidence,
     RdkitInventory,
     RdkitInventoryEntry,
     build_safe_rdkit_registry,
     discover_rdkit_inventory,
+    inspect_provider_parameter_evidence,
 )
 
 
@@ -62,7 +63,7 @@ class RegistryCatalogMapping:
     family_rationale: str
     rationale: str
     definition: DescriptorDefinition
-    parameter_evidence: "_ParameterEvidence"
+    parameter_evidence: ProviderParameterEvidence
 
     def to_dict(self) -> dict:
         """Return deterministic evidence for this mapping."""
@@ -107,29 +108,6 @@ class FullCatalogReconciliation:
 class _FamilyEvidence:
     family: str
     rationale: str
-
-
-@dataclass(frozen=True)
-class _ParameterEvidence:
-    """Deterministic signature evidence without exposing provider kwargs."""
-
-    molecule_argument: str | None
-    known_defaults: tuple[tuple[str, object], ...]
-    opaque_defaults: tuple[str, ...]
-    required_extra_parameters: tuple[str, ...]
-    variadic_parameters: tuple[str, ...]
-    signature_available: bool
-
-    def to_dict(self) -> dict:
-        return {
-            "catalog_contract": "no configurable parameters exposed",
-            "signature_available": self.signature_available,
-            "molecule_argument": self.molecule_argument,
-            "known_defaults": dict(self.known_defaults),
-            "opaque_defaults": list(self.opaque_defaults),
-            "required_extra_parameters": list(self.required_extra_parameters),
-            "variadic_parameters": list(self.variadic_parameters),
-        }
 
 
 # These assignments use provider source modules, not descriptor-name guesses.
@@ -187,47 +165,6 @@ def _family_evidence(entry: RdkitInventoryEntry) -> _FamilyEvidence:
             "unknown",
             f"Installed callable source {module!r} does not establish a scientific family by itself.",
         ),
-    )
-
-
-def _parameter_evidence(calculator: object | None) -> _ParameterEvidence:
-    if not callable(calculator):
-        return _ParameterEvidence(None, (), (), (), (), False)
-    try:
-        parameters = tuple(inspect.signature(calculator).parameters.values())
-    except (TypeError, ValueError):
-        return _ParameterEvidence(None, (), (), (), (), False)
-
-    molecule_argument = None
-    known_defaults = []
-    opaque_defaults = []
-    required_extra = []
-    variadic = []
-    for parameter in parameters:
-        if parameter.kind in (
-            inspect.Parameter.VAR_POSITIONAL,
-            inspect.Parameter.VAR_KEYWORD,
-        ):
-            variadic.append(parameter.name)
-            continue
-        if molecule_argument is None:
-            molecule_argument = parameter.name
-            continue
-        if parameter.default is inspect.Parameter.empty:
-            required_extra.append(parameter.name)
-        elif parameter.default is None or isinstance(
-            parameter.default, (str, bool, int, float)
-        ):
-            known_defaults.append((parameter.name, parameter.default))
-        else:
-            opaque_defaults.append(parameter.name)
-    return _ParameterEvidence(
-        molecule_argument=molecule_argument,
-        known_defaults=tuple(known_defaults),
-        opaque_defaults=tuple(opaque_defaults),
-        required_extra_parameters=tuple(required_extra),
-        variadic_parameters=tuple(variadic),
-        signature_available=True,
     )
 
 
@@ -409,7 +346,7 @@ def build_full_catalog_reconciliation(
                 family_rationale=family_rationale,
                 rationale=rationale,
                 definition=definition,
-                parameter_evidence=_parameter_evidence(calculator),
+                parameter_evidence=inspect_provider_parameter_evidence(calculator),
             )
         )
 

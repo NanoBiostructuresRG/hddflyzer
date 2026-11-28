@@ -13,6 +13,7 @@ not listed here.
 
 | Layer | Purpose |
 |---|---|
+| Descriptors | Inspect catalogs/profiles and calculate structured in-memory scalar results. |
 | Pipeline | Execute the workflow and inspect execution summaries. |
 | Results | Reconstruct completed runs and select generated artifacts. |
 | Science | Wrap loaded artifacts as descriptor, similarity, or projection spaces. |
@@ -174,6 +175,44 @@ plot_hddf_scatters(inputs)
 ---
 
 ## Reference
+
+### Descriptor engine
+
+The Increment 03 engine is an in-memory API and is not yet connected to the
+legacy CLI or pipeline descriptor-table workflow. See the
+[descriptor engine contract](descriptor_engine_v0_1_6.md) before use.
+
+::: hddflyzer.chem.descriptors.DescriptorEngine
+
+---
+
+::: hddflyzer.chem.descriptors.MoleculeInput
+
+---
+
+::: hddflyzer.chem.descriptors.ExecutionContext
+
+---
+
+::: hddflyzer.chem.descriptors.DescriptorResult
+
+---
+
+::: hddflyzer.chem.descriptors.MoleculeResult
+
+---
+
+::: hddflyzer.chem.descriptors.BatchResult
+
+---
+
+::: hddflyzer.chem.descriptors.calculate_molecule
+
+---
+
+::: hddflyzer.chem.descriptors.calculate_batch
+
+---
 
 ### Pipeline
 

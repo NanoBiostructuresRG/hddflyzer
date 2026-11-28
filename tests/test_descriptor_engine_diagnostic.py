@@ -1,0 +1,315 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+"""Integration and regression evidence for the Increment 03 diagnostic panel."""
+
+from dataclasses import replace
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+from rdkit import Chem, rdBase
+from rdkit.Chem import Descriptors
+
+from hddflyzer.chem.descriptors import (
+    DescriptorCatalog,
+    DescriptorEngine,
+    DescriptorResultStatus,
+    DIAGNOSTIC_PANEL,
+    ExecutionMode,
+    ProfileProvenanceError,
+    ProfileStatus,
+    build_complete_rdkit_profile,
+    build_full_catalog_reconciliation,
+    build_increment03_diagnostic_report,
+    make_custom_profile,
+)
+from hddflyzer.chem.descriptors.diagnostics import diagnostic_report_json
+
+
+ARTIFACT = Path("tests/data/descriptor_engine_diagnostic_2026.03.2.json")
+
+
+@pytest.fixture(scope="module")
+def reconciliation():
+    return build_full_catalog_reconciliation()
+
+
+@pytest.fixture(scope="module")
+def panel_result(reconciliation):
+    profile = build_complete_rdkit_profile(reconciliation.inventory)
+    return DescriptorEngine(reconciliation.catalog).calculate_batch(
+        DIAGNOSTIC_PANEL, profile, mode=ExecutionMode.DIAGNOSTIC
+    )
+
+
+def _cell(molecule, descriptor_id):
+    return next(
+        item for item in molecule.descriptors if item.descriptor_id == descriptor_id
+    )
+
+
+def test_complete_panel_has_exact_ordered_8_by_live_registry_schema(
+    reconciliation, panel_result
+):
+    assert len(panel_result.molecules) == 8
+    assert len(panel_result.descriptor_ids) == reconciliation.inventory.unique_name_count
+    assert panel_result.cell_count == 8 * reconciliation.inventory.unique_name_count
+    assert [item.identifier for item in panel_result.molecules] == [
+        item.identifier for item in DIAGNOSTIC_PANEL
+    ]
+    assert all(
+        tuple(cell.descriptor_id for cell in molecule.descriptors)
+        == panel_result.descriptor_ids
+        for molecule in panel_result.molecules
+    )
+
+
+def test_designated_runtime_actual_coverage_and_outcomes(panel_result):
+    if rdBase.rdkitVersion != "2026.03.2":
+        pytest.skip("Snapshot-specific numerical coverage is recorded for RDKit 2026.03.2")
+
+    assert len(panel_result.descriptor_ids) == 217
+    assert panel_result.cell_count == 1736
+    assert panel_result.status_counts == {
+        "calculated": 1511,
+        "not_applicable": 0,
+        "unavailable": 0,
+        "calculation_error": 0,
+        "non_finite": 8,
+        "invalid_molecule": 217,
+    }
+    assert panel_result.calculated_zero_count == 1033
+    sodium = next(
+        item for item in panel_result.molecules if item.identifier == "sodium_acetate"
+    )
+    non_finite = {
+        item.descriptor_id
+        for item in sodium.descriptors
+        if item.status is DescriptorResultStatus.NON_FINITE
+    }
+    assert non_finite == {
+        "BCUT2D_MWHI",
+        "BCUT2D_MWLOW",
+        "BCUT2D_CHGHI",
+        "BCUT2D_CHGLO",
+        "BCUT2D_LOGPHI",
+        "BCUT2D_LOGPLOW",
+        "BCUT2D_MRHI",
+        "BCUT2D_MRLOW",
+    }
+
+
+def test_invalid_case_is_217_explicit_invalid_cells(panel_result):
+    invalid = panel_result.molecules[-1]
+
+    assert invalid.identifier == "invalid_smiles"
+    assert invalid.valid is False
+    assert invalid.raw_smiles == "C1CC"
+    assert invalid.status_counts["invalid_molecule"] == len(panel_result.descriptor_ids)
+    assert all(cell.value is None for cell in invalid.descriptors)
+
+
+def test_reference_values_and_observed_zeros_are_not_missing(panel_result):
+    ethanol, benzene = panel_result.molecules[:2]
+    ethanol_ring = _cell(ethanol, "RingCount")
+    ethanol_mw = _cell(ethanol, "MW")
+    benzene_aromatic = _cell(benzene, "NumAromaticRings")
+
+    assert ethanol_ring.status is DescriptorResultStatus.CALCULATED
+    assert ethanol_ring.value == 0
+    assert ethanol_mw.value == pytest.approx(46.069)
+    assert benzene_aromatic.value == 1
+
+
+def test_historical_and_new_rdkit_defaults_are_recorded_as_evidence(panel_result):
+    contexts = {
+        item.descriptor_id: item for item in panel_result.context.descriptors
+    }
+    ipc = contexts["Ipc"].to_dict()
+    sps = contexts["SPS"].to_dict()
+
+    assert ipc["parameter_overrides"] == {}
+    assert ipc["provider_parameter_evidence"]["known_defaults"] == {
+        "avg": False,
+        "dMat": None,
+        "forceDMat": False,
+    }
+    assert sps["parameter_overrides"] == {}
+    assert sps["provider_parameter_evidence"]["known_defaults"] == {
+        "normalize": True
+    }
+    assert ipc["provider_parameter_evidence"]["defaults_injected"] is False
+    assert sps["provider_parameter_evidence"]["defaults_injected"] is False
+
+
+def test_charges_fragments_and_stereochemistry_are_preserved(panel_result):
+    stereo_a = panel_result.molecules[3]
+    stereo_b = panel_result.molecules[4]
+    cation = panel_result.molecules[5]
+    salt = panel_result.molecules[6]
+
+    assert stereo_a.canonical_isomeric_smiles == "C[C@H](O)C(=O)O"
+    assert stereo_b.canonical_isomeric_smiles == "C[C@@H](O)C(=O)O"
+    assert stereo_a.canonical_isomeric_smiles != stereo_b.canonical_isomeric_smiles
+    assert cation.formal_charge == 1
+    assert cation.fragment_count == 1
+    assert salt.formal_charge == 0
+    assert salt.fragment_count == 2
+    assert salt.canonical_isomeric_smiles == "CC(=O)[O-].[Na+]"
+
+
+@pytest.mark.parametrize(
+    ("case_index", "descriptor_id", "registry_name"),
+    [
+        (0, "MW", "MolWt"),
+        (0, "RingCount", "RingCount"),
+        (1, "NumAromaticRings", "NumAromaticRings"),
+        (5, "TPSA", "TPSA"),
+    ],
+)
+def test_selected_engine_values_equal_direct_rdkit_on_same_parse(
+    panel_result, case_index, descriptor_id, registry_name
+):
+    registry = dict(Descriptors.descList)
+    molecule_result = panel_result.molecules[case_index]
+    molecule = Chem.MolFromSmiles(molecule_result.raw_smiles)
+    expected = registry[registry_name](molecule)
+
+    assert _cell(molecule_result, descriptor_id).value == pytest.approx(expected)
+
+
+def test_equivalent_smiles_agree_for_appropriate_scalar_descriptors(reconciliation):
+    profile = make_custom_profile(
+        ["MolWt", "RingCount", "NumHAcceptors"],
+        identifier="equivalent-smiles-diagnostic",
+        status=ProfileStatus.PROPOSED,
+    )
+    batch = DescriptorEngine(reconciliation.catalog).calculate_batch(
+        (
+            DIAGNOSTIC_PANEL[0],
+            type(DIAGNOSTIC_PANEL[0])("ethanol_reordered", "OCC"),
+        ),
+        profile,
+        mode="diagnostic",
+    )
+
+    assert [cell.value for cell in batch.molecules[0].descriptors] == [
+        cell.value for cell in batch.molecules[1].descriptors
+    ]
+    assert batch.molecules[0].canonical_isomeric_smiles == (
+        batch.molecules[1].canonical_isomeric_smiles
+    )
+
+
+def test_nineteen_historical_nonregistry_descriptors_are_not_invoked(reconciliation):
+    mapped_ids = {item.catalog_id for item in reconciliation.mappings}
+    extra_ids = tuple(
+        item.identifier for item in reconciliation.catalog if item.identifier not in mapped_ids
+    )
+    profile = make_custom_profile(
+        extra_ids,
+        identifier="historical-extra",
+        status=ProfileStatus.PROPOSED,
+    )
+    result = DescriptorEngine(reconciliation.catalog).calculate_molecule(
+        "ethanol", "CCO", profile, mode="diagnostic"
+    )
+
+    assert len(extra_ids) == 19
+    assert result.status_counts == {
+        "calculated": 0,
+        "not_applicable": 5,
+        "unavailable": 14,
+        "calculation_error": 0,
+        "non_finite": 0,
+        "invalid_molecule": 0,
+    }
+    assert all(cell.value is None for cell in result.descriptors)
+
+
+def test_engine_rejects_complete_profile_catalog_provenance_mismatch(reconciliation):
+    profile = build_complete_rdkit_profile(reconciliation.inventory)
+    definitions = list(reconciliation.catalog)
+    definitions[0] = replace(definitions[0], notes="provenance drift fixture")
+    foreign = DescriptorCatalog(definitions)
+
+    with pytest.raises(ProfileProvenanceError, match="provenance mismatch"):
+        DescriptorEngine(foreign).calculate_batch(
+            DIAGNOSTIC_PANEL[:1], profile, mode="diagnostic"
+        )
+
+
+def test_report_builder_is_deterministic_strict_json_and_records_dirty_source(
+    reconciliation,
+):
+    paths = ("tests/test_descriptor_engine.py", "hddflyzer/chem/descriptors/engine.py")
+    first = build_increment03_diagnostic_report(
+        reconciliation=reconciliation,
+        source_commit="a31943f-fixture",
+        working_tree_modified_paths=reversed(paths),
+    )
+    second = build_increment03_diagnostic_report(
+        reconciliation=reconciliation,
+        source_commit="a31943f-fixture",
+        working_tree_modified_paths=paths,
+    )
+
+    assert first == second
+    assert first["source_control"] == {
+        "source_commit": "a31943f-fixture",
+        "working_tree_clean": False,
+        "working_tree_modified_paths": sorted(paths),
+    }
+    assert len(first["descriptor_coverage"]) == reconciliation.inventory.unique_name_count
+    assert first["historical_nonregistry_nonexecution"]["descriptor_count"] == 19
+    serialized = diagnostic_report_json(first)
+    assert ": NaN" not in serialized
+    assert ": Infinity" not in serialized
+    assert json.loads(serialized) == first
+
+
+def test_committed_diagnostic_artifact_matches_live_designated_environment(
+    reconciliation,
+):
+    if rdBase.rdkitVersion != "2026.03.2":
+        pytest.skip("Artifact is specific to the designated RDKit runtime")
+    original = json.loads(ARTIFACT.read_text(encoding="utf-8"))
+    expected = build_increment03_diagnostic_report(
+        reconciliation=reconciliation,
+        source_commit=original["source_control"]["source_commit"],
+        working_tree_modified_paths=original["source_control"][
+            "working_tree_modified_paths"
+        ],
+    )
+    assert original == expected
+
+    stored = dict(original)
+    canonical_hash = stored.pop("canonical_content_sha256")
+    canonical = json.dumps(
+        stored,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+
+    assert hashlib.sha256(canonical).hexdigest() == canonical_hash
+    assert stored["engine_result"]["summary"] == {
+        "molecule_count": 8,
+        "descriptor_count": 217,
+        "cell_count": 1736,
+        "status_counts": {
+            "calculated": 1511,
+            "not_applicable": 0,
+            "unavailable": 0,
+            "calculation_error": 0,
+            "non_finite": 8,
+            "invalid_molecule": 217,
+        },
+        "calculated_zero_count": 1033,
+    }
+    assert stored["source_control"]["source_commit"].startswith("a31943f")
+    assert stored["source_control"]["working_tree_clean"] is False
+    assert stored["schema_version"] == "1.2"
+    assert stored["engine_result"]["schema_version"] == "1.2"
