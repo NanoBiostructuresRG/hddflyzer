@@ -14,7 +14,12 @@ from typing import Iterable
 
 from .catalog import DescriptorCatalog
 from .legacy import build_legacy_catalog
-from .model import AvailabilityStatus, DescriptorDefinition, SupportStatus
+from .model import (
+    AvailabilityStatus,
+    DescriptorDefinition,
+    Dimensionality,
+    SupportStatus,
+)
 
 
 class ProfileType(str, Enum):
@@ -51,6 +56,10 @@ class UnsupportedProfileError(ProfileResolutionError):
 
 class OutputNameCollisionError(ProfileResolutionError):
     """Raised when distinct IDs would produce the same output column."""
+
+
+class ProfileProvenanceError(ProfileResolutionError):
+    """Raised when a bound profile is resolved against another catalog origin."""
 
 
 @dataclass(frozen=True)
@@ -156,6 +165,42 @@ class DescriptorRequest:
 
 
 @dataclass(frozen=True)
+class ProfileProvenance:
+    """Inspectable origin contract for a catalog-bound profile configuration."""
+
+    provider: str
+    provider_version: str
+    registry_inventory_sha256: str
+    registry_name_count: int
+    catalog_canonical_sha256: str
+    catalog_definition_count: int
+
+    def __post_init__(self) -> None:
+        for field_name in (
+            "provider",
+            "provider_version",
+            "registry_inventory_sha256",
+            "catalog_canonical_sha256",
+        ):
+            value = getattr(self, field_name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"Profile provenance {field_name} must be non-empty")
+        for field_name in ("registry_name_count", "catalog_definition_count"):
+            if getattr(self, field_name) < 0:
+                raise ValueError(f"Profile provenance {field_name} cannot be negative")
+
+    def to_dict(self) -> dict:
+        return {
+            "provider": self.provider,
+            "provider_version": self.provider_version,
+            "registry_inventory_sha256": self.registry_inventory_sha256,
+            "registry_name_count": self.registry_name_count,
+            "catalog_canonical_sha256": self.catalog_canonical_sha256,
+            "catalog_definition_count": self.catalog_definition_count,
+        }
+
+
+@dataclass(frozen=True)
 class ProfileDefinition:
     """Versioned, ordered selection configuration."""
 
@@ -165,6 +210,7 @@ class ProfileDefinition:
     status: ProfileStatus
     members: tuple[DescriptorRequest, ...]
     description: str
+    provenance: ProfileProvenance | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "members", tuple(self.members))
@@ -231,6 +277,7 @@ HDDF_IDS = (
     "Synthetic_Accessibility",
     "Desirability_Profile",
 )
+COMPLETE_RDKIT_PROFILE_ID = "rdkit_2d_complete_registry"
 
 
 def _requests(ids: Iterable[str], rationale: str) -> tuple[DescriptorRequest, ...]:
@@ -304,6 +351,62 @@ BUILTIN_PROFILES: dict[str, ProfileDefinition] = {
 }
 
 
+def build_complete_rdkit_profile(inventory=None) -> ProfileDefinition:
+    """Build the explicit non-default proposal for the complete live registry.
+
+    Known conformer-dependent definitions are excluded rather than represented
+    as 1D/2D compatible.  Every exclusion is reconciled in the expansion report;
+    definitions with unresolved coordinate requirements remain visible as
+    candidates and cannot become executable through this PROPOSED profile.
+    """
+
+    from .full_catalog import (
+        build_full_catalog_reconciliation,
+        catalog_canonical_fingerprint,
+    )
+
+    reconciliation = build_full_catalog_reconciliation(inventory)
+    members = []
+    for mapping in reconciliation.mappings:
+        definition = mapping.definition
+        if (
+            definition.dimensionality is Dimensionality.THREE_D
+            or "conformer_3d" in definition.requirements
+        ):
+            continue
+        members.append(
+            DescriptorRequest.create(
+                mapping.registry_name,
+                rationale=(
+                    "Complete rdkit.Chem.Descriptors.descList candidate; callable "
+                    "registration does not imply numerical validation, scientific "
+                    "approval, or a resolved coordinate/parameter contract."
+                ),
+            )
+        )
+    return ProfileDefinition(
+        identifier=COMPLETE_RDKIT_PROFILE_ID,
+        profile_type=ProfileType.RDKIT_2D,
+        version=f"{reconciliation.inventory.rdkit_version}-registry-proposal.1",
+        status=ProfileStatus.PROPOSED,
+        members=tuple(members),
+        description=(
+            "Complete scoped RDKit descList proposal; separately versioned, "
+            "non-default and non-executable."
+        ),
+        provenance=ProfileProvenance(
+            provider="rdkit",
+            provider_version=reconciliation.inventory.rdkit_version,
+            registry_inventory_sha256=reconciliation.inventory.fingerprint,
+            registry_name_count=reconciliation.inventory.unique_name_count,
+            catalog_canonical_sha256=catalog_canonical_fingerprint(
+                reconciliation.catalog
+            ),
+            catalog_definition_count=len(reconciliation.catalog),
+        ),
+    )
+
+
 def make_custom_profile(
     references: Iterable[str | DescriptorRequest],
     *,
@@ -343,6 +446,39 @@ def resolve_profile(
             profile = BUILTIN_PROFILES[profile]
         except KeyError as exc:
             raise ProfileResolutionError(f"Unknown profile {profile!r}") from exc
+
+    if profile.provenance is not None:
+        provenance = profile.provenance
+        provider_versions = {
+            definition.provider_version
+            for definition in catalog
+            if definition.provider == provenance.provider
+            and definition.provider_version is not None
+        }
+        if provider_versions != {provenance.provider_version}:
+            found = ", ".join(sorted(provider_versions)) or "none"
+            raise ProfileProvenanceError(
+                f"Profile {profile.identifier!r} is bound to "
+                f"{provenance.provider} {provenance.provider_version!r}, but the "
+                f"catalog declares provider version(s): {found}. Rebuild the "
+                "complete-registry profile from this catalog's live inventory."
+            )
+
+        from .full_catalog import catalog_canonical_fingerprint
+
+        actual_catalog_sha256 = catalog_canonical_fingerprint(catalog)
+        if (
+            len(catalog) != provenance.catalog_definition_count
+            or actual_catalog_sha256 != provenance.catalog_canonical_sha256
+        ):
+            raise ProfileProvenanceError(
+                f"Profile {profile.identifier!r} catalog provenance mismatch: "
+                f"expected {provenance.catalog_definition_count} definitions and "
+                f"catalog SHA-256 {provenance.catalog_canonical_sha256}, found "
+                f"{len(catalog)} definitions and {actual_catalog_sha256}. Rebuild "
+                "the complete-registry profile explicitly from the current live "
+                "inventory and catalog."
+            )
 
     if profile.status is ProfileStatus.EXECUTABLE and not profile.members:
         raise UnsupportedProfileError(
@@ -416,14 +552,18 @@ def resolve_profile(
             )
         )
 
+    profile_payload = {
+        "identifier": profile.identifier,
+        "profile_type": profile.profile_type.value,
+        "version": profile.version,
+        "status": profile.status.value,
+    }
+    if profile.provenance is not None:
+        profile_payload["provenance"] = profile.provenance.to_dict()
+
     payload = {
         "schema_version": "1.0",
-        "profile": {
-            "identifier": profile.identifier,
-            "profile_type": profile.profile_type.value,
-            "version": profile.version,
-            "status": profile.status.value,
-        },
+        "profile": profile_payload,
         "descriptors": [
             {
                 "definition": item.definition.identity_payload(),

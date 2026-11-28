@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import dataclass
 import hashlib
 import json
@@ -30,7 +30,11 @@ from .model import (
     ScientificStatus,
     SupportStatus,
 )
-from .providers import RdkitInventory, discover_rdkit_inventory
+from .providers import (
+    RdkitInventory,
+    build_safe_rdkit_registry,
+    discover_rdkit_inventory,
+)
 
 
 LEGACY_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -110,20 +114,7 @@ def _legacy_group(identifier: str) -> str:
 def _rdkit_registry() -> tuple[dict[str, object], dict[str, str]]:
     """Build a safe lookup without collapsing duplicate or invalid entries."""
 
-    grouped: dict[str, list[object]] = defaultdict(list)
-    for name, function in Descriptors.descList:
-        grouped[name].append(function)
-
-    registry = {}
-    problems = {}
-    for name, functions in grouped.items():
-        if len(functions) > 1:
-            problems[name] = f"duplicate RDKit registry name ({len(functions)} entries)"
-        elif not callable(functions[0]):
-            problems[name] = "RDKit registry entry is not callable"
-        else:
-            registry[name] = functions[0]
-    return registry, problems
+    return build_safe_rdkit_registry()
 
 
 def validate_rdkit_inventory_runtime(

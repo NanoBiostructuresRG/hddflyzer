@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 import hashlib
 import json
@@ -131,6 +131,34 @@ def discover_rdkit_inventory() -> RdkitInventory:
             )
         )
     return RdkitInventory(rdkit_version=rdBase.rdkitVersion, entries=tuple(entries))
+
+
+def build_safe_rdkit_registry() -> tuple[dict[str, object], dict[str, str]]:
+    """Return unique callable bindings and explicit registry problems.
+
+    Grouping precedes lookup construction so duplicate names are never silently
+    collapsed and no arbitrary callable is selected.  This is shared by the
+    historical reconciliation and full-catalog registration paths.
+    """
+
+    from rdkit.Chem import Descriptors
+
+    grouped: dict[str, list[object]] = defaultdict(list)
+    for name, function in Descriptors.descList:
+        grouped[name].append(function)
+
+    registry: dict[str, object] = {}
+    problems: dict[str, str] = {}
+    for name, functions in grouped.items():
+        if len(functions) > 1:
+            problems[name] = (
+                f"duplicate RDKit registry name ({len(functions)} entries)"
+            )
+        elif not callable(functions[0]):
+            problems[name] = "RDKit registry entry is not callable"
+        else:
+            registry[name] = functions[0]
+    return registry, problems
 
 
 def load_rdkit_inventory(path: str | Path) -> RdkitInventory:
