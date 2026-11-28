@@ -5,7 +5,6 @@
 from dataclasses import replace
 import hashlib
 import json
-from pathlib import Path
 
 import pytest
 from rdkit import Chem, rdBase
@@ -25,9 +24,12 @@ from hddflyzer.chem.descriptors import (
     make_custom_profile,
 )
 from hddflyzer.chem.descriptors.diagnostics import diagnostic_report_json
+from tests.descriptor_regression import load_reference_documents
 
 
-ARTIFACT = Path("tests/data/descriptor_engine_diagnostic_2026.03.2.json")
+@pytest.fixture(scope="module")
+def reference_documents():
+    return load_reference_documents()
 
 
 @pytest.fixture(scope="module")
@@ -269,12 +271,12 @@ def test_report_builder_is_deterministic_strict_json_and_records_dirty_source(
     assert json.loads(serialized) == first
 
 
-def test_committed_diagnostic_artifact_matches_live_designated_environment(
-    reconciliation,
+def test_consolidated_diagnostic_reference_matches_live_designated_environment(
+    reconciliation, reference_documents
 ):
     if rdBase.rdkitVersion != "2026.03.2":
         pytest.skip("Artifact is specific to the designated RDKit runtime")
-    original = json.loads(ARTIFACT.read_text(encoding="utf-8"))
+    original = reference_documents["diagnostic_regression"]
     expected = build_increment03_diagnostic_report(
         reconciliation=reconciliation,
         source_commit=original["source_control"]["source_commit"],
@@ -283,6 +285,44 @@ def test_committed_diagnostic_artifact_matches_live_designated_environment(
         ],
     )
     assert original == expected
+
+    compared_cells = 0
+    finite_values = 0
+    observed_zeros = 0
+    status_counts = {}
+    for reference_molecule, live_molecule in zip(
+        original["engine_result"]["molecules"],
+        expected["engine_result"]["molecules"],
+    ):
+        assert reference_molecule["identifier"] == live_molecule["identifier"]
+        for reference_cell, live_cell in zip(
+            reference_molecule["descriptors"], live_molecule["descriptors"]
+        ):
+            assert (
+                reference_cell["descriptor_id"],
+                reference_cell["output_name"],
+                reference_cell["status"],
+            ) == (
+                live_cell["descriptor_id"],
+                live_cell["output_name"],
+                live_cell["status"],
+            )
+            assert reference_cell["value"] == live_cell["value"]
+            compared_cells += 1
+            status = live_cell["status"]
+            status_counts[status] = status_counts.get(status, 0) + 1
+            if status == "calculated":
+                finite_values += 1
+                observed_zeros += live_cell["value"] == 0
+
+    assert compared_cells == 1736
+    assert finite_values == 1511
+    assert observed_zeros == 1033
+    assert status_counts == {
+        "calculated": 1511,
+        "non_finite": 8,
+        "invalid_molecule": 217,
+    }
 
     stored = dict(original)
     canonical_hash = stored.pop("canonical_content_sha256")
@@ -313,3 +353,12 @@ def test_committed_diagnostic_artifact_matches_live_designated_environment(
     assert stored["source_control"]["working_tree_clean"] is False
     assert stored["schema_version"] == "1.2"
     assert stored["engine_result"]["schema_version"] == "1.2"
+    assert stored["historical_nonregistry_nonexecution"]["descriptor_count"] == 19
+    assert stored["historical_nonregistry_nonexecution"]["status_counts"] == {
+        "calculated": 0,
+        "calculation_error": 0,
+        "invalid_molecule": 0,
+        "non_finite": 0,
+        "not_applicable": 5,
+        "unavailable": 14,
+    }

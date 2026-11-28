@@ -5,11 +5,9 @@
 import json
 import hashlib
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
-import hddflyzer.chem.descriptors as descriptor_package
 from hddflyzer.chem.descriptors import legacy as legacy_module
 from hddflyzer.chem.descriptors import (
     AmbiguousDescriptorError,
@@ -35,11 +33,23 @@ from hddflyzer.chem.descriptors import (
     validate_rdkit_inventory_runtime,
 )
 from hddflyzer.chem.descriptors.providers import RdkitInventoryEntry
+from tests.descriptor_regression import load_reference_documents
 
 
-DATA_DIR = Path(descriptor_package.__file__).with_name("data")
-RDKIT_SNAPSHOT = DATA_DIR / "rdkit_descList_2026.03.2.json"
-LEGACY_SNAPSHOT = DATA_DIR / "legacy_68_reconciliation_2026.03.2.json"
+@pytest.fixture(scope="module")
+def reference_documents():
+    return load_reference_documents()
+
+
+@pytest.fixture(scope="module")
+def rdkit_snapshot_path(tmp_path_factory, reference_documents):
+    path = tmp_path_factory.mktemp("descriptor-inventory") / "rdkit_inventory.json"
+    path.write_text(
+        json.dumps(reference_documents["rdkit_inventory"], indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return path
 
 
 def _definition(identifier, calculator=lambda molecule: 1.0, aliases=()):
@@ -62,9 +72,11 @@ def _definition(identifier, calculator=lambda molecule: 1.0, aliases=()):
     )
 
 
-def test_archival_rdkit_inventory_integrity_is_runtime_independent():
-    stored = load_rdkit_inventory(RDKIT_SNAPSHOT)
-    raw = json.loads(RDKIT_SNAPSHOT.read_text(encoding="utf-8"))
+def test_archival_rdkit_inventory_integrity_is_runtime_independent(
+    rdkit_snapshot_path, reference_documents
+):
+    stored = load_rdkit_inventory(rdkit_snapshot_path)
+    raw = reference_documents["rdkit_inventory"]
 
     assert stored.rdkit_version == "2026.03.2"
     assert stored.fingerprint == (
@@ -77,8 +89,10 @@ def test_archival_rdkit_inventory_integrity_is_runtime_independent():
     assert all(entry.available for entry in stored.entries)
 
 
-def test_archival_legacy_reconciliation_integrity_is_runtime_independent():
-    stored = json.loads(LEGACY_SNAPSHOT.read_text(encoding="utf-8"))
+def test_archival_legacy_reconciliation_integrity_is_runtime_independent(
+    reference_documents,
+):
+    stored = dict(reference_documents["legacy_reconciliation"])
     fingerprint = stored.pop("reconciliation_sha256")
     encoded = json.dumps(
         stored, sort_keys=True, separators=(",", ":"), ensure_ascii=False
@@ -99,9 +113,11 @@ def test_archival_legacy_reconciliation_integrity_is_runtime_independent():
     }
 
 
-def test_live_inventory_and_reconciliation_are_runtime_consistent():
+def test_live_inventory_and_reconciliation_are_runtime_consistent(
+    rdkit_snapshot_path, reference_documents
+):
     current = discover_rdkit_inventory()
-    archived = load_rdkit_inventory(RDKIT_SNAPSHOT)
+    archived = load_rdkit_inventory(rdkit_snapshot_path)
     rows = reconcile_legacy_descriptors(current)
 
     assert current.entry_count == len(current.entries)
@@ -115,7 +131,7 @@ def test_live_inventory_and_reconciliation_are_runtime_consistent():
     )
 
     if current.fingerprint == archived.fingerprint:
-        stored = json.loads(LEGACY_SNAPSHOT.read_text(encoding="utf-8"))
+        stored = reference_documents["legacy_reconciliation"]
         assert legacy_reconciliation_document(current) == stored
     else:
         with pytest.raises(IncompatibleRdkitInventoryError):
@@ -233,8 +249,10 @@ def test_catalog_audit_detects_ambiguous_alias():
     assert duplicate[0].descriptor_ids == ("first", "second")
 
 
-def test_raw_inventory_entries_not_registered_are_counted_explicitly():
-    inventory = load_rdkit_inventory(RDKIT_SNAPSHOT)
+def test_raw_inventory_entries_not_registered_are_counted_explicitly(
+    rdkit_snapshot_path,
+):
+    inventory = load_rdkit_inventory(rdkit_snapshot_path)
     raw_names = {entry.name for entry in inventory.entries}
     catalog = build_legacy_catalog()
     registered_names = {

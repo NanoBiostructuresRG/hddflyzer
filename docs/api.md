@@ -174,13 +174,112 @@ plot_hddf_scatters(inputs)
 
 ---
 
+## Descriptor Architecture
+
+The descriptor subsystem separates provider discovery, immutable descriptor
+definitions, the ordered catalog, representation profiles, and the reusable
+calculation engine. `DescriptorCatalog.register()` accepts new scalar
+`DescriptorDefinition` instances without requiring changes to the engine loop.
+Stable IDs and aliases are resolved centrally, and duplicate identities,
+ambiguous aliases, and output-name collisions are rejected.
+
+`build_full_catalog_reconciliation()` discovers the installed RDKit registry,
+preserves historical identities, and returns its inventory, mappings, and
+catalog. Discovery, registration, availability, implementation evidence, and
+scientific approval remain independent states. A callable being present is
+not evidence that its values are scientifically validated.
+
+Profiles are ordered selections of catalog references and fixed parameter
+overrides. `resolve_profile()` preserves that order and returns a reproducible
+configuration fingerprint. The complete RDKit proposal also carries provider,
+inventory, and catalog provenance; an incompatible catalog is rejected.
+Parameter containers are snapshotted as finite JSON data and materialized
+afresh for each call so one descriptor cannot mutate another descriptor's
+configuration.
+
+## Descriptor Calculation Contracts
+
+`DescriptorEngine` resolves a profile once per batch and returns structured
+`MoleculeResult` or `BatchResult` objects. Standalone molecule results retain
+the complete `ExecutionContext`; batch molecules reference the same context by
+hash while the batch serializes it once. Input order, molecule identifiers,
+descriptor order, stable output identities, execution policy, catalog and
+profile fingerprints, provider versions, declared parameters, and profile
+provenance are retained.
+
+The execution policies are explicit:
+
+- `strict` requires an executable profile of supported 1D/2D definitions;
+- `diagnostic` permits only the narrowly defined technical candidate path and
+  does not change catalog or profile status.
+
+Each `DescriptorResult` has one status:
+
+| Status | Result semantics |
+|---|---|
+| `calculated` | A finite real scalar, including a legitimate zero. |
+| `not_applicable` | A declared molecular or coordinate requirement is unmet. |
+| `unavailable` | The implementation or execution policy does not permit invocation. |
+| `calculation_error` | Invocation failed or returned an unsupported scalar type. |
+| `non_finite` | Invocation returned NaN or infinity; `value` remains `None`. |
+| `invalid_molecule` | Parsing, sanitization, type, or atom-count validation failed. |
+
+Non-calculated states always serialize with `value=None`; the engine never
+imputes zeros or emits JSON NaN. Per-cell invocation evidence distinguishes
+requested policy from whether a callable was actually attempted. Provider
+parameter evidence records inspectability, observed defaults, opaque and
+non-finite defaults, variadic or extra required parameters, and unresolved
+overrides. This evidence is descriptive: observed defaults are not injected.
+
+`BatchResult.canonical_json()` emits sorted strict JSON and
+`canonical_sha256` fingerprints those bytes. These hashes establish declared
+configuration and serialized-result identity, not callable bytecode,
+cross-platform numerical identity, or scientific validity. Practical profile
+and policy examples are in [Usage](usage.md#in-memory-molecular-descriptors).
+
+---
+
 ## Reference
+
+### Descriptor catalog and profiles
+
+::: hddflyzer.chem.descriptors.DescriptorCatalog
+
+---
+
+::: hddflyzer.chem.descriptors.DescriptorDefinition
+
+---
+
+::: hddflyzer.chem.descriptors.DescriptorRequest
+
+---
+
+::: hddflyzer.chem.descriptors.ProfileDefinition
+
+---
+
+::: hddflyzer.chem.descriptors.ResolvedProfile
+
+---
+
+::: hddflyzer.chem.descriptors.resolve_profile
+
+---
 
 ### Descriptor engine
 
-The Increment 03 engine is an in-memory API and is not yet connected to the
-legacy CLI or pipeline descriptor-table workflow. See the
-[descriptor engine contract](descriptor_engine_v0_1_6.md) before use.
+The in-memory API is not connected to the legacy CLI or pipeline
+descriptor-table workflow. Its results do not automatically become curated or
+pruned feature matrices.
+
+::: hddflyzer.chem.descriptors.ExecutionMode
+
+---
+
+::: hddflyzer.chem.descriptors.DescriptorResultStatus
+
+---
 
 ::: hddflyzer.chem.descriptors.DescriptorEngine
 

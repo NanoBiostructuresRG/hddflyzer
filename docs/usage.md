@@ -249,6 +249,121 @@ hddflyzer dimred pca aocd
 hddflyzer viz pca analysis aocd
 ```
 
+## In-Memory Molecular Descriptors
+
+The extensible descriptor API is independent of the existing CLI and CSV
+workflow. It uses one calculation engine with ordered representation profiles;
+profiles select catalog definitions but do not duplicate provider code.
+
+The six profile types are:
+
+| Profile type | Purpose | Current boundary |
+|---|---|---|
+| `rdkit_2d` | RDKit one- and two-dimensional descriptors | The built-in profile is a proposal. |
+| `physicochemical` | Physicochemical properties | Proposed selection. |
+| `topological` | Molecular-graph descriptors | Proposed selection. |
+| `3d` | Conformer-dependent descriptors | Deferred; no conformer generation. |
+| `hddf` | HDDF-specific indices | Pending implementations and review. |
+| `custom` | Explicit ordered user selection | Status and requirements depend on its members. |
+
+Inspect definitions and profile resolution dynamically instead of relying on a
+static descriptor table:
+
+```python
+from hddflyzer.chem.descriptors import (
+    BUILTIN_PROFILES,
+    build_complete_rdkit_profile,
+    build_full_catalog_reconciliation,
+    make_custom_profile,
+    resolve_profile,
+)
+
+reconciliation = build_full_catalog_reconciliation()
+catalog = reconciliation.catalog
+
+print(len(catalog), catalog.identifiers[:5])
+print({name: profile.status.value for name, profile in BUILTIN_PROFILES.items()})
+
+custom = make_custom_profile(["MolWt", "RingCount", "ExactMolWt"])
+resolved = resolve_profile(custom, catalog)
+print(resolved.descriptor_ids, resolved.executable)
+
+complete = build_complete_rdkit_profile(reconciliation.inventory)
+print(complete.provenance.to_dict())
+```
+
+Aliases resolve to stable output identities: for example, requesting `MolWt`
+selects the historical output ID `MW`. Complete-registry profiles are bound to
+their provider version, inventory fingerprint, and catalog fingerprint;
+resolution rejects incompatible provenance rather than silently rebinding
+callables.
+
+### Strict and diagnostic policies
+
+Strict mode accepts only an explicitly executable profile whose definitions
+are supported one- or two-dimensional scalar calculations. This example is a
+technical configuration, not scientific approval:
+
+```python
+from hddflyzer.chem.descriptors import (
+    DescriptorEngine,
+    DescriptorRequest,
+    ProfileDefinition,
+    ProfileStatus,
+    ProfileType,
+)
+
+profile = ProfileDefinition(
+    identifier="reviewed-example",
+    profile_type=ProfileType.CUSTOM,
+    version="1",
+    status=ProfileStatus.EXECUTABLE,
+    members=(
+        DescriptorRequest.create("MW"),
+        DescriptorRequest.create("RingCount"),
+    ),
+    description="Locally reviewed technical example.",
+)
+result = DescriptorEngine(catalog).calculate_molecule(
+    "ethanol", "CCO", profile, mode="strict"
+)
+```
+
+Diagnostic mode is an explicit technical-evidence policy. It can evaluate
+eligible registered RDKit candidates without promoting their support,
+validation, scientific, or profile status:
+
+```python
+from hddflyzer.chem.descriptors import DescriptorEngine, MoleculeInput
+
+batch = DescriptorEngine(catalog).calculate_batch(
+    (MoleculeInput("ethanol", "CCO"),),
+    complete,
+    mode="diagnostic",
+)
+print(batch.status_counts, batch.calculated_zero_count)
+```
+
+Molecule identifiers must be non-empty and unique in a batch. SMILES input is
+one explicit field; names, tabs, line breaks, unmatched CXSMILES delimiters,
+and trailing payloads are rejected instead of being silently truncated. The
+engine preserves stereochemistry, formal charge, and disconnected fragments,
+and performs no desalting, neutralization, tautomerization, or conformer
+generation.
+
+Every requested descriptor produces a structured state: `calculated`,
+`not_applicable`, `unavailable`, `calculation_error`, `non_finite`, or
+`invalid_molecule`. A legitimate numeric zero remains a calculated value;
+missing and failed calculations are never replaced by zero. See the
+[API reference](api.md#descriptor-calculation-contracts) for result and
+provenance fields.
+
+!!! warning "Scientific interpretation"
+    Registration and technical availability do not imply numerical validation,
+    scientific approval, or suitability for a study. Candidate definitions may
+    retain unresolved parameter, coordinate, unit, or domain contracts.
+    Reproducibility across RDKit versions and platforms is not claimed.
+
 ## Current Scope and Boundaries
 
 HDDFlyzer is not currently:
@@ -259,6 +374,9 @@ HDDFlyzer is not currently:
 - an automatic clustering system;
 - an enrichment workflow;
 - an automatic chemical interpretation engine;
+- a conformer-generation or three-dimensional descriptor workflow;
+- an automatic conversion of the in-memory descriptor result into an ML
+  feature matrix;
 - a published PyPI package or public release until the `v0.1.5` tag and manual
   publishing workflow have completed successfully.
 

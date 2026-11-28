@@ -4,14 +4,11 @@
 
 from dataclasses import replace
 import hashlib
-from importlib.resources import files
 import json
-from pathlib import Path
 
 import pytest
 from rdkit.Chem import Descriptors
 
-import hddflyzer.chem.descriptors as descriptor_package
 from hddflyzer.chem.descriptors import (
     AvailabilityStatus,
     BUILTIN_PROFILES,
@@ -39,11 +36,27 @@ from hddflyzer.chem.descriptors import (
     make_custom_profile,
     resolve_profile,
 )
+from tests.descriptor_regression import (
+    FIXTURE_PATH,
+    REFERENCE_SOURCE_SHA256,
+    load_reference_documents,
+)
 
 
-DATA_DIR = Path(descriptor_package.__file__).with_name("data")
-RDKIT_SNAPSHOT = DATA_DIR / "rdkit_descList_2026.03.2.json"
-EXPANSION_SNAPSHOT = DATA_DIR / "rdkit_full_catalog_expansion_2026.03.2.json"
+@pytest.fixture(scope="module")
+def reference_documents():
+    return load_reference_documents()
+
+
+@pytest.fixture(scope="module")
+def rdkit_snapshot_path(tmp_path_factory, reference_documents):
+    path = tmp_path_factory.mktemp("full-catalog-inventory") / "rdkit_inventory.json"
+    path.write_text(
+        json.dumps(reference_documents["rdkit_inventory"], indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return path
 
 
 @pytest.fixture(scope="module")
@@ -97,9 +110,11 @@ def test_historical_aliases_reuse_definitions_without_duplicates(
     assert not set(expected).intersection(full_reconciliation.catalog.identifiers)
 
 
-def test_designated_snapshot_reconciles_reference_counts_independently():
-    inventory = load_rdkit_inventory(RDKIT_SNAPSHOT)
-    stored = json.loads(EXPANSION_SNAPSHOT.read_text(encoding="utf-8"))
+def test_designated_snapshot_reconciles_reference_counts_independently(
+    rdkit_snapshot_path, reference_documents
+):
+    inventory = load_rdkit_inventory(rdkit_snapshot_path)
+    stored = reference_documents["full_catalog_expansion"]
 
     assert inventory.rdkit_version == "2026.03.2"
     assert inventory.entry_count == 217
@@ -126,10 +141,12 @@ def test_designated_snapshot_reconciles_reference_counts_independently():
     }
 
 
-def test_live_report_matches_snapshot_only_in_designated_runtime():
+def test_live_report_matches_snapshot_only_in_designated_runtime(
+    rdkit_snapshot_path, reference_documents
+):
     live = discover_rdkit_inventory()
-    archived = load_rdkit_inventory(RDKIT_SNAPSHOT)
-    stored = json.loads(EXPANSION_SNAPSHOT.read_text(encoding="utf-8"))
+    archived = load_rdkit_inventory(rdkit_snapshot_path)
+    stored = reference_documents["full_catalog_expansion"]
 
     if live.fingerprint == archived.fingerprint:
         assert full_catalog_expansion_document(live) == stored
@@ -360,8 +377,10 @@ def test_catalog_fingerprint_recognizes_metadata_change(full_reconciliation):
     )
 
 
-def test_expansion_artifact_canonical_hash_is_not_a_file_byte_hash():
-    raw = json.loads(EXPANSION_SNAPSHOT.read_text(encoding="utf-8"))
+def test_expansion_canonical_hash_is_not_the_archived_file_byte_hash(
+    reference_documents,
+):
+    raw = dict(reference_documents["full_catalog_expansion"])
     expected = raw.pop("canonical_content_sha256")
     canonical_bytes = json.dumps(
         raw,
@@ -370,10 +389,13 @@ def test_expansion_artifact_canonical_hash_is_not_a_file_byte_hash():
         ensure_ascii=False,
         allow_nan=False,
     ).encode("utf-8")
-    byte_hash = hashlib.sha256(EXPANSION_SNAPSHOT.read_bytes()).hexdigest()
+    archived_byte_hash = REFERENCE_SOURCE_SHA256["full_catalog_expansion"]
 
     assert hashlib.sha256(canonical_bytes).hexdigest() == expected
-    assert byte_hash != expected
+    assert archived_byte_hash == (
+        "e5b6942f33c6b466e05cff745402e935ae79de313922bb0a1f78267275bea413"
+    )
+    assert archived_byte_hash != expected
 
 
 def test_full_builder_rejects_duplicate_registry_names(monkeypatch):
@@ -424,13 +446,9 @@ def test_unavailable_historical_binding_does_not_claim_callable_identity(monkeyp
     assert row["family_rationale"] == mapping.family_rationale
 
 
-def test_expansion_json_is_available_as_a_package_resource():
-    resource = files("hddflyzer.chem.descriptors").joinpath(
-        "data", "rdkit_full_catalog_expansion_2026.03.2.json"
-    )
-
-    assert resource.is_file()
-    stored = json.loads(resource.read_text(encoding="utf-8"))
+def test_expansion_reference_is_available_in_test_fixture(reference_documents):
+    assert FIXTURE_PATH.is_file()
+    stored = reference_documents["full_catalog_expansion"]
     assert stored["artifact_id"] == "rdkit_full_catalog_expansion"
 
 

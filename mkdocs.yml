@@ -58,8 +58,6 @@ plugins:
 nav:
   - Home: index.md
   - Usage: usage.md
-  - Descriptor catalog: descriptor_catalog_v0_1_6.md
-  - Descriptor engine: descriptor_engine_v0_1_6.md
   - API Reference: api.md
   - Changelog: changelog.md
 

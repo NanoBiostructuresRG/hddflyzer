@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-"""Regenerate the Increment 03 descriptor-engine diagnostic evidence."""
+"""Generate a full descriptor-engine diagnostic report for local inspection."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from hddflyzer.chem.descriptors.diagnostics import (
 )
 
 
-DEFAULT_OUTPUT = Path("tests/data/descriptor_engine_diagnostic_2026.03.2.json")
+DEFAULT_OUTPUT = Path("artifacts/descriptor_engine_diagnostic.json")
 
 
 def _git_output(*arguments: str) -> str:
