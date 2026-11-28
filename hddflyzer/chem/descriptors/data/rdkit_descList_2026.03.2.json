@@ -1,0 +1,1097 @@
+{
+  "duplicate_names": [],
+  "entries": [
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState:MaxAbsEStateIndex",
+      "name": "MaxAbsEStateIndex"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState:MaxEStateIndex",
+      "name": "MaxEStateIndex"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState:MinAbsEStateIndex",
+      "name": "MinAbsEStateIndex"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState:MinEStateIndex",
+      "name": "MinEStateIndex"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.QED:qed",
+      "name": "qed"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.SpacialScore:SPS",
+      "name": "SPS"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:<lambda>",
+      "name": "MolWt"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:HeavyAtomMolWt",
+      "name": "HeavyAtomMolWt"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:<lambda>",
+      "name": "ExactMolWt"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:NumValenceElectrons",
+      "name": "NumValenceElectrons"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:NumRadicalElectrons",
+      "name": "NumRadicalElectrons"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:MaxPartialCharge",
+      "name": "MaxPartialCharge"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:MinPartialCharge",
+      "name": "MinPartialCharge"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:MaxAbsPartialCharge",
+      "name": "MaxAbsPartialCharge"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:MinAbsPartialCharge",
+      "name": "MinAbsPartialCharge"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:FpDensityMorgan1",
+      "name": "FpDensityMorgan1"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:FpDensityMorgan2",
+      "name": "FpDensityMorgan2"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Descriptors:FpDensityMorgan3",
+      "name": "FpDensityMorgan3"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.ChemUtils.DescriptorUtilities:BCUT2D_MWHI",
+      "name": "BCUT2D_MWHI"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.ChemUtils.DescriptorUtilities:BCUT2D_MWLOW",
+      "name": "BCUT2D_MWLOW"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.ChemUtils.DescriptorUtilities:BCUT2D_CHGHI",
+      "name": "BCUT2D_CHGHI"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.ChemUtils.DescriptorUtilities:BCUT2D_CHGLO",
+      "name": "BCUT2D_CHGLO"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.ChemUtils.DescriptorUtilities:BCUT2D_LOGPHI",
+      "name": "BCUT2D_LOGPHI"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.ChemUtils.DescriptorUtilities:BCUT2D_LOGPLOW",
+      "name": "BCUT2D_LOGPLOW"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.ChemUtils.DescriptorUtilities:BCUT2D_MRHI",
+      "name": "BCUT2D_MRHI"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.ChemUtils.DescriptorUtilities:BCUT2D_MRLOW",
+      "name": "BCUT2D_MRLOW"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:AvgIpc",
+      "name": "AvgIpc"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:BalabanJ",
+      "name": "BalabanJ"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:BertzCT",
+      "name": "BertzCT"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:Chi0",
+      "name": "Chi0"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Chi0n"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Chi0v"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:Chi1",
+      "name": "Chi1"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Chi1n"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Chi1v"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Chi2n"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Chi2v"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Chi3n"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Chi3v"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Chi4n"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Chi4v"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "HallKierAlpha"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:Ipc",
+      "name": "Ipc"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Kappa1"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Kappa2"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.GraphDescriptors:<lambda>",
+      "name": "Kappa3"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:<lambda>",
+      "name": "LabuteASA"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA1"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA10"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA11"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA12"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA13"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA14"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA2"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA3"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA4"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA5"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA6"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA7"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA8"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "PEOE_VSA9"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SMR_VSA1"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SMR_VSA10"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SMR_VSA2"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SMR_VSA3"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SMR_VSA4"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SMR_VSA5"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SMR_VSA6"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SMR_VSA7"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SMR_VSA8"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SMR_VSA9"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA1"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA10"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA11"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA12"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA2"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA3"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA4"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA5"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA6"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA7"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA8"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:_InstallDescriptors.<locals>.<lambda>",
+      "name": "SlogP_VSA9"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.MolSurf:<lambda>",
+      "name": "TPSA"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:EState_VSA1",
+      "name": "EState_VSA1"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:EState_VSA10",
+      "name": "EState_VSA10"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:EState_VSA11",
+      "name": "EState_VSA11"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:EState_VSA2",
+      "name": "EState_VSA2"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:EState_VSA3",
+      "name": "EState_VSA3"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:EState_VSA4",
+      "name": "EState_VSA4"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:EState_VSA5",
+      "name": "EState_VSA5"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:EState_VSA6",
+      "name": "EState_VSA6"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:EState_VSA7",
+      "name": "EState_VSA7"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:EState_VSA8",
+      "name": "EState_VSA8"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:EState_VSA9",
+      "name": "EState_VSA9"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:_descriptor_VSA_EState.<locals>.VSA_EState_bin",
+      "name": "VSA_EState1"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:_descriptor_VSA_EState.<locals>.VSA_EState_bin",
+      "name": "VSA_EState10"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:_descriptor_VSA_EState.<locals>.VSA_EState_bin",
+      "name": "VSA_EState2"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:_descriptor_VSA_EState.<locals>.VSA_EState_bin",
+      "name": "VSA_EState3"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:_descriptor_VSA_EState.<locals>.VSA_EState_bin",
+      "name": "VSA_EState4"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:_descriptor_VSA_EState.<locals>.VSA_EState_bin",
+      "name": "VSA_EState5"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:_descriptor_VSA_EState.<locals>.VSA_EState_bin",
+      "name": "VSA_EState6"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:_descriptor_VSA_EState.<locals>.VSA_EState_bin",
+      "name": "VSA_EState7"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:_descriptor_VSA_EState.<locals>.VSA_EState_bin",
+      "name": "VSA_EState8"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.EState.EState_VSA:_descriptor_VSA_EState.<locals>.VSA_EState_bin",
+      "name": "VSA_EState9"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "FractionCSP3"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:HeavyAtomCount",
+      "name": "HeavyAtomCount"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NHOHCount"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NOCount"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumAliphaticCarbocycles"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumAliphaticHeterocycles"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumAliphaticRings"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumAmideBonds"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumAromaticCarbocycles"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumAromaticHeterocycles"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumAromaticRings"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumAtomStereoCenters"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumBridgeheadAtoms"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumHAcceptors"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumHDonors"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumHeteroatoms"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumHeterocycles"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumRotatableBonds"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumSaturatedCarbocycles"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumSaturatedHeterocycles"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumSaturatedRings"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumSpiroAtoms"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "NumUnspecifiedAtomStereoCenters"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "Phi"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Lipinski:<lambda>",
+      "name": "RingCount"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Crippen:<lambda>",
+      "name": "MolLogP"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Crippen:<lambda>",
+      "name": "MolMR"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_Al_COO"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_Al_OH"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_Al_OH_noTert"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_ArN"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_Ar_COO"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_Ar_N"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_Ar_NH"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_Ar_OH"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_COO"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_COO2"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_C_O"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_C_O_noCOO"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_C_S"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_HOCCN"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_Imine"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_NH0"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_NH1"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_NH2"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_N_O"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_Ndealkylation1"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_Ndealkylation2"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_Nhpyrrole"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_SH"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_aldehyde"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_alkyl_carbamate"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_alkyl_halide"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_allylic_oxid"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_amide"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_amidine"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_aniline"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_aryl_methyl"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_azide"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_azo"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_barbitur"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_benzene"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_benzodiazepine"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_bicyclic"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_diazo"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_dihydropyridine"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_epoxide"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_ester"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_ether"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_furan"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_guanido"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_halogen"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_hdrzine"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_hdrzone"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_imidazole"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_imide"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_isocyan"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_isothiocyan"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_ketone"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_ketone_Topliss"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_lactam"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_lactone"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_methoxy"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_morpholine"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_nitrile"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_nitro"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_nitro_arom"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_nitro_arom_nonortho"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_nitroso"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_oxazole"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_oxime"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_para_hydroxylation"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_phenol"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_phenol_noOrthoHbond"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_phos_acid"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_phos_ester"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_piperdine"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_piperzine"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_priamide"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_prisulfonamd"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_pyridine"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_quatN"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_sulfide"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_sulfonamd"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_sulfone"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_term_acetylene"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_tetrazole"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_thiazole"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_thiocyan"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_thiophene"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_unbrch_alkane"
+    },
+    {
+      "available": true,
+      "implementation": "rdkit.Chem.Fragments:_LoadPatterns.<locals>.<lambda>",
+      "name": "fr_urea"
+    }
+  ],
+  "entry_count": 217,
+  "interpretation": "Availability does not imply implementation validation or scientific approval for a profile.",
+  "inventory_sha256": "ccbbbb3cf2aefddb0fbfcf731a770eadd60a9b0e17e72e7b8c0a48bb36b0c308",
+  "rdkit_version": "2026.03.2",
+  "schema_version": "1.0",
+  "scope": "rdkit.Chem.Descriptors.descList only",
+  "unique_name_count": 217
+}

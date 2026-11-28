@@ -1,0 +1,449 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+"""Six molecular-representation profiles and deterministic resolution."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import Enum
+import hashlib
+import json
+import math
+from typing import Iterable
+
+from .catalog import DescriptorCatalog
+from .legacy import build_legacy_catalog
+from .model import AvailabilityStatus, DescriptorDefinition, SupportStatus
+
+
+class ProfileType(str, Enum):
+    """The six approved representation-profile classes."""
+
+    RDKIT_2D = "rdkit_2d"
+    PHYSICOCHEMICAL = "physicochemical"
+    TOPOLOGICAL = "topological"
+    THREE_D = "3d"
+    HDDF = "hddf"
+    CUSTOM = "custom"
+
+
+class ProfileStatus(str, Enum):
+    """Lifecycle state of a concrete profile configuration."""
+
+    EXECUTABLE = "executable"
+    PROPOSED = "proposed"
+    PENDING = "pending"
+    DEFERRED = "deferred"
+
+
+class ProfileResolutionError(ValueError):
+    """Base class for invalid profile configurations."""
+
+
+class DuplicateProfileDescriptorError(ProfileResolutionError):
+    """Raised when two references resolve to the same stable descriptor ID."""
+
+
+class UnsupportedProfileError(ProfileResolutionError):
+    """Raised when a requested executable configuration cannot be executed."""
+
+
+class OutputNameCollisionError(ProfileResolutionError):
+    """Raised when distinct IDs would produce the same output column."""
+
+
+@dataclass(frozen=True)
+class _FrozenJSONMapping(Mapping):
+    """Immutable snapshot of a JSON object used in descriptor parameters."""
+
+    _items: tuple[tuple[str, object], ...]
+
+    def __getitem__(self, key):
+        for item_key, value in self._items:
+            if item_key == key:
+                return value
+        raise KeyError(key)
+
+    def __iter__(self):
+        return (key for key, _ in self._items)
+
+    def __len__(self):
+        return len(self._items)
+
+
+def _snapshot_json(value, path: str):
+    """Return an immutable finite-JSON snapshot or reject ``value``."""
+
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"{path} must be finite")
+        return value
+    if isinstance(value, Mapping):
+        items = []
+        for key, nested in value.items():
+            if not isinstance(key, str):
+                raise ValueError(f"{path} contains a non-string object key")
+            items.append((key, _snapshot_json(nested, f"{path}.{key}")))
+        return _FrozenJSONMapping(tuple(sorted(items)))
+    if isinstance(value, (list, tuple)):
+        return tuple(
+            _snapshot_json(nested, f"{path}[{index}]")
+            for index, nested in enumerate(value)
+        )
+    raise ValueError(
+        f"{path} has unsupported non-JSON value type {type(value).__name__}"
+    )
+
+
+def _json_payload(value):
+    """Convert an immutable parameter snapshot to ordinary JSON containers."""
+
+    if isinstance(value, _FrozenJSONMapping):
+        return {key: _json_payload(nested) for key, nested in value._items}
+    if isinstance(value, tuple):
+        return [_json_payload(nested) for nested in value]
+    return value
+
+
+@dataclass(frozen=True)
+class DescriptorRequest:
+    """One ordered descriptor reference and its configuration parameters."""
+
+    reference: str
+    parameters: tuple[tuple[str, object], ...] = ()
+    rationale: str = ""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.reference, str) or not self.reference.strip():
+            raise ValueError("Descriptor reference must be a non-empty string")
+        if not isinstance(self.rationale, str):
+            raise ValueError("Descriptor rationale must be a string")
+
+        raw_parameters = (
+            tuple(self.parameters.items())
+            if isinstance(self.parameters, Mapping)
+            else tuple(self.parameters)
+        )
+        names = set()
+        snapshot = []
+        for item in raw_parameters:
+            if not isinstance(item, (list, tuple)) or len(item) != 2:
+                raise ValueError("Descriptor parameters must contain name/value pairs")
+            name, value = item
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("Descriptor parameter names must be non-empty strings")
+            if name in names:
+                raise ValueError(f"Duplicate descriptor parameter {name!r}")
+            names.add(name)
+            snapshot.append((name, _snapshot_json(value, f"parameter {name!r}")))
+        object.__setattr__(self, "parameters", tuple(sorted(snapshot)))
+
+    @classmethod
+    def create(
+        cls,
+        reference: str,
+        parameters: Mapping[str, object] | None = None,
+        rationale: str = "",
+    ) -> "DescriptorRequest":
+        return cls(
+            reference=reference,
+            parameters=parameters if parameters is not None else (),
+            rationale=rationale,
+        )
+
+
+@dataclass(frozen=True)
+class ProfileDefinition:
+    """Versioned, ordered selection configuration."""
+
+    identifier: str
+    profile_type: ProfileType
+    version: str
+    status: ProfileStatus
+    members: tuple[DescriptorRequest, ...]
+    description: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "members", tuple(self.members))
+        for field_name in ("identifier", "version", "description"):
+            value = getattr(self, field_name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"Profile {field_name} must be a non-empty string")
+
+
+@dataclass(frozen=True)
+class ResolvedDescriptor:
+    definition: DescriptorDefinition
+    parameters: tuple[tuple[str, object], ...]
+    rationale: str
+
+
+@dataclass(frozen=True)
+class ResolvedProfile:
+    """Unambiguous profile result with a stable configuration fingerprint."""
+
+    definition: ProfileDefinition
+    descriptors: tuple[ResolvedDescriptor, ...]
+    fingerprint: str
+    executable: bool
+
+    @property
+    def descriptor_ids(self) -> tuple[str, ...]:
+        return tuple(item.definition.identifier for item in self.descriptors)
+
+
+RDKIT_2D_IDS = (
+    "BalabanJ", "BertzCT", "Chi0", "Chi0v", "Chi1", "Chi1v", "Chi2",
+    "Chi2v", "Chi3", "Chi3v", "Chi4", "Chi4v", "FractionCSP3",
+    "HallKierAlpha", "HeavyAtomCount", "HeavyAtomMolWt", "Ipc", "Kappa1",
+    "Kappa2", "Kappa3", "LabuteASA", "MW", "MaxAbsPartialCharge",
+    "MaxPartialCharge", "MinAbsPartialCharge", "MinPartialCharge", "MolLogP",
+    "MolMR", "NHOHCount", "NOCount", "NumAliphaticRings",
+    "NumAromaticRings", "NumHAcceptors", "NumHDonors", "NumHeteroatoms",
+    "NumHeterocycles", "NumRadicalElectrons", "NumRotatableBonds",
+    "NumSaturatedRings", "NumValenceElectrons", "PEOE_VSA1", "PEOE_VSA2",
+    "RingCount", "SMR_VSA1", "SMR_VSA2", "SlogP_VSA1", "SlogP_VSA2", "TPSA",
+)
+
+PHYSICOCHEMICAL_IDS = (
+    "MW", "HeavyAtomMolWt", "HeavyAtomCount", "MolLogP", "MolMR", "TPSA",
+    "LabuteASA", "NumHDonors", "NumHAcceptors", "NHOHCount", "NOCount",
+    "NumHeteroatoms", "NumRotatableBonds", "FractionCSP3",
+    "MaxPartialCharge", "MinPartialCharge", "MaxAbsPartialCharge",
+    "MinAbsPartialCharge", "PEOE_VSA1", "PEOE_VSA2", "SMR_VSA1", "SMR_VSA2",
+    "SlogP_VSA1", "SlogP_VSA2",
+)
+
+TOPOLOGICAL_IDS = (
+    "BalabanJ", "BertzCT", "Chi0", "Chi1", "Chi2", "Chi3", "Chi4",
+    "Chi0v", "Chi1v", "Chi2v", "Chi3v", "Chi4v", "Kappa1", "Kappa2",
+    "Kappa3", "Ipc", "RingCount", "NumAliphaticRings", "NumAromaticRings",
+    "NumSaturatedRings", "NumHeterocycles",
+)
+
+THREE_D_IDS = ("PMI1", "PMI2", "PMI3", "NPR1", "NPR2")
+HDDF_IDS = (
+    "LeadLikeness_Score",
+    "Pharma_Complexity",
+    "Synthetic_Accessibility",
+    "Desirability_Profile",
+)
+
+
+def _requests(ids: Iterable[str], rationale: str) -> tuple[DescriptorRequest, ...]:
+    return tuple(DescriptorRequest.create(identifier, rationale=rationale) for identifier in ids)
+
+
+BUILTIN_PROFILES: dict[str, ProfileDefinition] = {
+    ProfileType.RDKIT_2D.value: ProfileDefinition(
+        identifier=ProfileType.RDKIT_2D.value,
+        profile_type=ProfileType.RDKIT_2D,
+        version="0.1-proposal",
+        status=ProfileStatus.PROPOSED,
+        members=_requests(
+            RDKIT_2D_IDS,
+            "Callable 1D/2D legacy candidate present in the local RDKit registry; not scientifically approved.",
+        ),
+        description="Explicit 48-member proposal; the full raw RDKit inventory remains separate.",
+    ),
+    ProfileType.PHYSICOCHEMICAL.value: ProfileDefinition(
+        identifier=ProfileType.PHYSICOCHEMICAL.value,
+        profile_type=ProfileType.PHYSICOCHEMICAL,
+        version="0.1-proposal",
+        status=ProfileStatus.PROPOSED,
+        members=_requests(
+            PHYSICOCHEMICAL_IDS,
+            "Physicochemical property candidate from the prior 1D/2D review; definition, units/domain, and study approval remain under review.",
+        ),
+        description="Provider-independent physicochemical selection proposal.",
+    ),
+    ProfileType.TOPOLOGICAL.value: ProfileDefinition(
+        identifier=ProfileType.TOPOLOGICAL.value,
+        profile_type=ProfileType.TOPOLOGICAL,
+        version="0.1-proposal",
+        status=ProfileStatus.PROPOSED,
+        members=_requests(
+            TOPOLOGICAL_IDS,
+            "Molecular-graph property candidate; the four failed legacy implementations are deliberately excluded.",
+        ),
+        description="Provider-independent molecular-graph selection proposal.",
+    ),
+    ProfileType.THREE_D.value: ProfileDefinition(
+        identifier=ProfileType.THREE_D.value,
+        profile_type=ProfileType.THREE_D,
+        version="0.1-deferred",
+        status=ProfileStatus.DEFERRED,
+        members=_requests(
+            THREE_D_IDS,
+            "Conformer-dependent descriptor deferred until an explicit conformer contract exists.",
+        ),
+        description="Recognized but non-executable; no conformers are generated in v0.1.6.",
+    ),
+    ProfileType.HDDF.value: ProfileDefinition(
+        identifier=ProfileType.HDDF.value,
+        profile_type=ProfileType.HDDF,
+        version="0.1-pending",
+        status=ProfileStatus.PENDING,
+        members=_requests(
+            HDDF_IDS,
+            "Existing HDDFlyzer heuristic inventoried as a candidate pending definition and validation.",
+        ),
+        description="HDDFlyzer-specific candidates; RDKit QED is intentionally not an HDDF index.",
+    ),
+    ProfileType.CUSTOM.value: ProfileDefinition(
+        identifier=ProfileType.CUSTOM.value,
+        profile_type=ProfileType.CUSTOM,
+        version="0.1-template",
+        status=ProfileStatus.PROPOSED,
+        members=(),
+        description="Template for an explicit investigator-selected ordered configuration.",
+    ),
+}
+
+
+def make_custom_profile(
+    references: Iterable[str | DescriptorRequest],
+    *,
+    identifier: str = "custom",
+    version: str = "0.1-proposal",
+    status: ProfileStatus = ProfileStatus.PROPOSED,
+) -> ProfileDefinition:
+    """Create an explicit custom selection without changing descriptor definitions."""
+
+    members = tuple(
+        item if isinstance(item, DescriptorRequest) else DescriptorRequest.create(item)
+        for item in references
+    )
+    return ProfileDefinition(
+        identifier=identifier,
+        profile_type=ProfileType.CUSTOM,
+        version=version,
+        status=status,
+        members=members,
+        description="Investigator-specified ordered descriptor configuration.",
+    )
+
+
+def resolve_profile(
+    profile: str | ProfileDefinition,
+    catalog: DescriptorCatalog | None = None,
+    *,
+    require_executable: bool = False,
+    capabilities: frozenset[str] = frozenset({"molecule_2d"}),
+) -> ResolvedProfile:
+    """Resolve references once, preserving order and rejecting silent fallbacks."""
+
+    if catalog is None:
+        catalog = build_legacy_catalog()
+    if isinstance(profile, str):
+        try:
+            profile = BUILTIN_PROFILES[profile]
+        except KeyError as exc:
+            raise ProfileResolutionError(f"Unknown profile {profile!r}") from exc
+
+    if profile.status is ProfileStatus.EXECUTABLE and not profile.members:
+        raise UnsupportedProfileError(
+            f"Profile {profile.identifier!r} is executable but has no members"
+        )
+    if require_executable and profile.status is not ProfileStatus.EXECUTABLE:
+        raise UnsupportedProfileError(
+            f"Profile {profile.identifier!r} is {profile.status.value}, not executable"
+        )
+
+    resolved = []
+    seen_ids: set[str] = set()
+    output_names: dict[str, str] = {}
+    all_executable = profile.status is ProfileStatus.EXECUTABLE
+    for request in profile.members:
+        definition = catalog.resolve(request.reference)
+        if definition.identifier in seen_ids:
+            raise DuplicateProfileDescriptorError(
+                f"Profile {profile.identifier!r} selects descriptor "
+                f"{definition.identifier!r} more than once"
+            )
+        seen_ids.add(definition.identifier)
+
+        previous_id = output_names.get(definition.output_name)
+        if previous_id is not None and previous_id != definition.identifier:
+            raise OutputNameCollisionError(
+                f"Profile {profile.identifier!r} maps descriptors {previous_id!r} "
+                f"and {definition.identifier!r} to output name "
+                f"{definition.output_name!r}"
+            )
+        output_names[definition.output_name] = definition.identifier
+
+        supplied = {name for name, _ in request.parameters}
+        unknown_parameters = supplied - set(definition.parameter_names)
+        if unknown_parameters:
+            names = ", ".join(sorted(unknown_parameters))
+            raise ProfileResolutionError(
+                f"Descriptor {definition.identifier!r} has unknown parameters: {names}"
+            )
+
+        missing_capabilities = set(definition.requirements) - set(capabilities)
+        descriptor_executable = (
+            definition.support_status is SupportStatus.SUPPORTED
+            and definition.availability is AvailabilityStatus.AVAILABLE
+            and callable(definition.calculator)
+            and not missing_capabilities
+        )
+        all_executable = all_executable and descriptor_executable
+        if require_executable and not descriptor_executable:
+            reason = []
+            if definition.support_status is not SupportStatus.SUPPORTED:
+                reason.append(f"support={definition.support_status.value}")
+            if definition.availability is not AvailabilityStatus.AVAILABLE:
+                reason.append(f"availability={definition.availability.value}")
+            if not callable(definition.calculator):
+                reason.append("callable=missing")
+            if missing_capabilities:
+                reason.append(
+                    "missing_requirements=" + ",".join(sorted(missing_capabilities))
+                )
+            raise UnsupportedProfileError(
+                f"Descriptor {definition.identifier!r} is not executable "
+                f"({'; '.join(reason)})"
+            )
+
+        resolved.append(
+            ResolvedDescriptor(
+                definition=definition,
+                parameters=request.parameters,
+                rationale=request.rationale,
+            )
+        )
+
+    payload = {
+        "schema_version": "1.0",
+        "profile": {
+            "identifier": profile.identifier,
+            "profile_type": profile.profile_type.value,
+            "version": profile.version,
+            "status": profile.status.value,
+        },
+        "descriptors": [
+            {
+                "definition": item.definition.identity_payload(),
+                "parameters": {
+                    name: _json_payload(value) for name, value in item.parameters
+                },
+            }
+            for item in resolved
+        ],
+    }
+    encoded = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+    return ResolvedProfile(
+        definition=profile,
+        descriptors=tuple(resolved),
+        fingerprint=hashlib.sha256(encoded).hexdigest(),
+        executable=all_executable,
+    )
