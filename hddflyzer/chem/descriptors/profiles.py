@@ -10,7 +10,10 @@ from enum import Enum
 import hashlib
 import json
 import math
+from pathlib import Path
 from typing import Iterable
+
+from hddflyzer.utils.columns import MOLECULAR_METADATA_COLUMNS
 
 from .catalog import DescriptorCatalog
 from .legacy import build_legacy_catalog
@@ -23,7 +26,10 @@ from .model import (
 
 
 class ProfileType(str, Enum):
-    """The six approved representation-profile classes."""
+    """Historical compatibility labels for representation configurations.
+
+    These labels are not an exhaustive scientific descriptor taxonomy.
+    """
 
     RDKIT_2D = "rdkit_2d"
     PHYSICOCHEMICAL = "physicochemical"
@@ -60,6 +66,10 @@ class OutputNameCollisionError(ProfileResolutionError):
 
 class ProfileProvenanceError(ProfileResolutionError):
     """Raised when a bound profile is resolved against another catalog origin."""
+
+
+class ProfileConfigurationError(ProfileResolutionError):
+    """Raised when an external custom-profile document is malformed."""
 
 
 @dataclass(frozen=True)
@@ -225,6 +235,7 @@ class ProfileDefinition:
     members: tuple[DescriptorRequest, ...]
     description: str
     provenance: ProfileProvenance | None = None
+    selection_rationale: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "members", tuple(self.members))
@@ -232,6 +243,8 @@ class ProfileDefinition:
             value = getattr(self, field_name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"Profile {field_name} must be a non-empty string")
+        if not isinstance(self.selection_rationale, str):
+            raise ValueError("Profile selection_rationale must be a string")
 
 
 @dataclass(frozen=True)
@@ -249,6 +262,7 @@ class ResolvedProfile:
     descriptors: tuple[ResolvedDescriptor, ...]
     fingerprint: str
     executable: bool
+    warnings: tuple[str, ...] = ()
 
     @property
     def descriptor_ids(self) -> tuple[str, ...]:
@@ -427,6 +441,7 @@ def make_custom_profile(
     identifier: str = "custom",
     version: str = "0.1-proposal",
     status: ProfileStatus = ProfileStatus.PROPOSED,
+    selection_rationale: str = "",
 ) -> ProfileDefinition:
     """Create an explicit custom selection without changing descriptor definitions."""
 
@@ -441,7 +456,135 @@ def make_custom_profile(
         status=status,
         members=members,
         description="Investigator-specified ordered descriptor configuration.",
+        selection_rationale=selection_rationale,
     )
+
+
+PROFILE_FILE_SCHEMA_VERSION = "1.0"
+RESERVED_OUTPUT_NAMES = MOLECULAR_METADATA_COLUMNS
+
+
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ProfileConfigurationError(f"Duplicate JSON field {key!r}")
+        result[key] = value
+    return result
+
+
+def load_profile_file(path: str | Path) -> ProfileDefinition:
+    """Load one inert, versioned custom configuration from strict JSON.
+
+    The schema cannot contain executable code, imports, callables or implicit
+    status promotion.  Descriptor eligibility remains the resolver's concern.
+    """
+
+    definition, _ = _load_profile_file_with_sha256(path)
+    return definition
+
+
+def _load_profile_file_with_sha256(path: str | Path) -> tuple[ProfileDefinition, str]:
+    """Parse and fingerprint exactly the same snapshot of the source bytes."""
+
+    try:
+        raw_bytes = Path(path).read_bytes()
+        document = json.loads(
+            raw_bytes.decode("utf-8"),
+            object_pairs_hook=_unique_json_object,
+            parse_constant=lambda value: (_ for _ in ()).throw(
+                ProfileConfigurationError(
+                    f"Non-finite JSON constant {value!r} is not permitted"
+                )
+            ),
+        )
+    except ProfileConfigurationError:
+        raise
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ProfileConfigurationError(
+            f"Cannot read custom profile {str(path)!r}: {exc}"
+        ) from exc
+    if not isinstance(document, dict):
+        raise ProfileConfigurationError("Custom profile must be a JSON object")
+
+    allowed = {
+        "schema_version", "identifier", "version", "profile_type", "status",
+        "description", "selection_rationale", "descriptors",
+    }
+    unknown = set(document) - allowed
+    if unknown:
+        raise ProfileConfigurationError(
+            "Unknown custom-profile fields: " + ", ".join(sorted(unknown))
+        )
+    required = {
+        "schema_version", "identifier", "version", "profile_type", "status",
+        "descriptors",
+    }
+    missing = required - set(document)
+    if missing:
+        raise ProfileConfigurationError(
+            "Missing custom-profile fields: " + ", ".join(sorted(missing))
+        )
+    if document["schema_version"] != PROFILE_FILE_SCHEMA_VERSION:
+        raise ProfileConfigurationError(
+            f"Unsupported custom-profile schema_version "
+            f"{document['schema_version']!r}; expected {PROFILE_FILE_SCHEMA_VERSION!r}"
+        )
+    if document["profile_type"] != ProfileType.CUSTOM.value:
+        raise ProfileConfigurationError("External configurations must use profile_type='custom'")
+    if document["status"] != ProfileStatus.EXECUTABLE.value:
+        raise ProfileConfigurationError("External custom configurations must explicitly use status='executable'")
+    raw_members = document["descriptors"]
+    if not isinstance(raw_members, list) or not raw_members:
+        raise ProfileConfigurationError("descriptors must be a nonempty ordered array")
+
+    requests = []
+    for index, raw in enumerate(raw_members):
+        if isinstance(raw, str):
+            requests.append(DescriptorRequest.create(raw))
+            continue
+        if not isinstance(raw, dict):
+            raise ProfileConfigurationError(
+                f"descriptors[{index}] must be a string or object"
+            )
+        unknown_member = set(raw) - {"reference", "parameters", "rationale"}
+        if unknown_member:
+            raise ProfileConfigurationError(
+                f"descriptors[{index}] has unknown fields: "
+                + ", ".join(sorted(unknown_member))
+            )
+        if "reference" not in raw:
+            raise ProfileConfigurationError(
+                f"descriptors[{index}] is missing reference"
+            )
+        parameters = raw.get("parameters", {})
+        if not isinstance(parameters, dict):
+            raise ProfileConfigurationError(
+                f"descriptors[{index}].parameters must be an object"
+            )
+        requests.append(DescriptorRequest.create(
+            raw["reference"],
+            parameters=parameters,
+            rationale=raw.get("rationale", ""),
+        ))
+
+    description = document.get(
+        "description", "Investigator-supplied executable custom configuration."
+    )
+    selection_rationale = document.get("selection_rationale", "")
+    try:
+        definition = ProfileDefinition(
+            identifier=document["identifier"],
+            profile_type=ProfileType.CUSTOM,
+            version=document["version"],
+            status=ProfileStatus.EXECUTABLE,
+            members=tuple(requests),
+            description=description,
+            selection_rationale=selection_rationale,
+        )
+    except (TypeError, ValueError) as exc:
+        raise ProfileConfigurationError(str(exc)) from exc
+    return definition, hashlib.sha256(raw_bytes).hexdigest()
 
 
 def resolve_profile(
@@ -524,6 +667,11 @@ def resolve_profile(
                 f"{definition.output_name!r}"
             )
         output_names[definition.output_name] = definition.identifier
+        if definition.output_name.casefold() in RESERVED_OUTPUT_NAMES:
+            raise OutputNameCollisionError(
+                f"Descriptor {definition.identifier!r} uses reserved output name "
+                f"{definition.output_name!r}"
+            )
 
         supplied = {name for name, _ in request.parameters}
         unknown_parameters = supplied - set(definition.parameter_names)
@@ -566,6 +714,30 @@ def resolve_profile(
             )
         )
 
+    from .facets import group_selection_evidence
+
+    group_evidence = group_selection_evidence(item.definition.identifier for item in resolved)
+    partial_groups = tuple(
+        group_id
+        for group_id, evidence in group_evidence.items()
+        if not evidence["complete"]
+    )
+    warnings = []
+    if partial_groups:
+        if (
+            profile.profile_type is ProfileType.CUSTOM
+            and not profile.selection_rationale.strip()
+        ):
+            raise ProfileResolutionError(
+                "Custom profiles selecting partial methodological "
+                "groups require a nonempty selection_rationale: "
+                + ", ".join(partial_groups)
+            )
+        if profile == BUILTIN_PROFILES.get(profile.identifier):
+            warnings.extend(
+                f"legacy_partial_group:{group_id}" for group_id in partial_groups
+            )
+
     profile_payload = {
         "identifier": profile.identifier,
         "profile_type": profile.profile_type.value,
@@ -598,4 +770,53 @@ def resolve_profile(
         descriptors=tuple(resolved),
         fingerprint=hashlib.sha256(encoded).hexdigest(),
         executable=all_executable,
+        warnings=tuple(warnings),
     )
+
+
+def inspect_profiles(catalog: DescriptorCatalog | None = None) -> dict[str, object]:
+    """Inspect compatibility labels and concrete configurations without calls."""
+
+    if catalog is None:
+        from .full_catalog import build_full_catalog
+
+        catalog = build_full_catalog()
+    complete = build_complete_rdkit_profile()
+    configurations = (*BUILTIN_PROFILES.values(), complete)
+    records = []
+    for profile in configurations:
+        resolved = resolve_profile(profile, catalog, require_executable=False)
+        records.append({
+            "identifier": profile.identifier,
+            "profile_type": profile.profile_type.value,
+            "version": profile.version,
+            "status": profile.status.value,
+            "description": profile.description,
+            "member_count": len(resolved.descriptors),
+            "descriptor_ids": list(resolved.descriptor_ids),
+            "fingerprint": resolved.fingerprint,
+            "declared_executable": profile.status is ProfileStatus.EXECUTABLE,
+            "strict_execution_eligible": (
+                profile.status is ProfileStatus.EXECUTABLE and resolved.executable
+            ),
+            "diagnostic_selectable": bool(resolved.descriptors),
+            "warnings": list(resolved.warnings),
+            "provenance": (
+                profile.provenance.to_dict()
+                if profile.provenance is not None
+                else None
+            ),
+        })
+    return {
+        "compatibility_labels": [item.value for item in ProfileType],
+        "interpretation": (
+            "Compatibility labels are not an exhaustive scientific taxonomy; "
+            "concrete configurations are explicit and versioned."
+        ),
+        "diagnostic_selectable_definition": (
+            "A nonempty resolved configuration may be selected for diagnostic "
+            "evaluation. This does not imply that any or all members are "
+            "eligible for calculation; the engine reports per-cell states."
+        ),
+        "configurations": records,
+    }

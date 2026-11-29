@@ -3,7 +3,7 @@
 """Naming helpers."""
 
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 def sanitize_tag(tag: str) -> str:
@@ -31,3 +31,21 @@ def validate_tag(tag: str) -> str:
     if ".." in Path(clean).parts:
         raise ValueError(f"Tag must not contain traversal: {tag!r}")
     return clean
+
+
+def is_descriptor_evidence_path(path: str | Path) -> bool:
+    """Recognize segregated attempts, not ordinary dataset outputs.
+
+    Accept manifest-relative or resolved paths with either separator style.
+    Reserve only the descriptor workflow's own evidence and temporary names.
+    """
+    normalized = PurePosixPath(str(path).replace("\\", "/"))
+    parts = tuple(part.lower() for part in normalized.parts)
+    return any(
+        parts[i:i + 2] == ("features", "full")
+        and parts[i + 2] in {"diagnostic", "failed"}
+        for i in range(len(parts) - 2)
+    ) or any(part.startswith((
+        ".descriptor-attempt-", ".descriptor-status-",
+        ".hddflyzer-descriptor-backup-",
+    )) for part in parts)

@@ -171,3 +171,13 @@ class TestDescriptorLists:
     def test_all_base_count(self):
         expected = 17 + 25 + 10 + 5 + 6
         assert len(ALL_BASE) == expected
+
+
+def test_r14_unclassified_reported_even_if_constant():
+    cats = categorize_descriptors(
+        ["SMILES", "identifier", "MW", "ExactMolWt"], zero_vars=["ExactMolWt"]
+    )
+    assert cats["all_included"] == ["MW"]
+    assert cats["unclassified"] == ["ExactMolWt"]
+    with pytest.raises(ValueError, match="unclassified descriptors: ExactMolWt"):
+        categorize_descriptors(["MW", "ExactMolWt"], ["ExactMolWt"], require_complete=True)

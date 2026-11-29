@@ -5,6 +5,8 @@
 from dataclasses import dataclass, field
 from typing import Any, Dict, Protocol
 
+from hddflyzer.chem.descriptors import ProfileDefinition
+
 
 @dataclass
 class PipelineContext:
@@ -23,12 +25,19 @@ class PipelineContext:
         Additional stage options. The core pipeline keeps this mapping generic
         so stages can receive small, stage-specific values without changing the
         shared context contract.
+    profile : ProfileDefinition or None
+        Profile selected during pipeline preflight.
+    profile_file_sha256 : str or None
+        Digest of the exact external profile bytes parsed during preflight.
+        Absent for a named or in-memory selection.
     """
 
     tag: str
     save_pickle: bool = False
     continue_on_error: bool = False
     options: Dict[str, Any] = field(default_factory=dict)
+    profile: ProfileDefinition | None = None
+    profile_file_sha256: str | None = None
 
 
 @dataclass

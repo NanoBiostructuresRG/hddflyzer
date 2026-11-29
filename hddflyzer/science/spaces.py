@@ -16,20 +16,10 @@ from hddflyzer.results import (
     LoadedArtifact,
     ResultArtifact,
 )
+from hddflyzer.utils.columns import MOLECULAR_METADATA_COLUMNS
 
 
-IDENTITY_COLUMNS = {
-    "identifier",
-    "id",
-    "compound_id",
-    "molecule_id",
-    "smiles",
-    "canonical_smiles",
-    "valid_smiles",
-    "mol_parse_status",
-    "source_file",
-    "source_row",
-}
+IDENTITY_COLUMNS = MOLECULAR_METADATA_COLUMNS
 
 MOLECULE_ID_COLUMNS = (
     "identifier",

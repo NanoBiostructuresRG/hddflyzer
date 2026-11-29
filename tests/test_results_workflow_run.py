@@ -24,6 +24,7 @@ from hddflyzer.results import (
     load_workflow_run,
 )
 from hddflyzer.science import DescriptorSpace, ProjectionSpace, SimilaritySpace
+from tests.descriptor_artifacts import write_strict_features
 
 
 def _write_manifest(tmp_path, manifest):
@@ -124,6 +125,10 @@ def _manifest():
             ],
         },
     }
+
+
+def _write_descriptor_contract(path):
+    write_strict_features(path, pd.read_csv(path))
 
 
 def test_load_workflow_run_reconstructs_manifest_view(tmp_path):
@@ -284,8 +289,9 @@ def test_workflow_run_loads_single_artifact(tmp_path):
         tmp_path / "results" / "aocd" / "features" / "full" / "features.csv"
     )
     features.parent.mkdir(parents=True)
-    pd.DataFrame({"identifier": ["A1"], "QED": [0.8]}).to_csv(
+    pd.DataFrame({"SMILES": ["CCO"], "identifier": ["A1"], "QED": [0.8]}).to_csv(
         features, index=False)
+    _write_descriptor_contract(features)
     run = load_workflow_run("aocd", results_dir=tmp_path / "results")
 
     loaded = run.load_artifact(kind=KIND_DESCRIPTOR_TABLE, category="chem")
@@ -301,9 +307,11 @@ def test_workflow_run_science_accessors_return_spaces(tmp_path):
     features = run_root / "features" / "full" / "features.csv"
     features.parent.mkdir(parents=True)
     pd.DataFrame({
+            "SMILES": ["CCO", "CCN"],
         "identifier": ["A1", "A2"],
         "QED": [0.8, 0.6],
     }).to_csv(features, index=False)
+    _write_descriptor_contract(features)
     tanimoto = run_root / "chemistry" / "tanimoto" / "tanimoto_matrix.npz"
     tanimoto.parent.mkdir(parents=True)
     np.savez_compressed(
@@ -358,8 +366,9 @@ def test_workflow_run_science_accessors_filter_required_outputs(tmp_path):
     run_root = tmp_path / "results" / "aocd"
     full = run_root / "features" / "full" / "features.csv"
     full.parent.mkdir(parents=True)
-    pd.DataFrame({"identifier": ["A1"], "QED": [0.8]}).to_csv(
+    pd.DataFrame({"SMILES": ["CCO"], "identifier": ["A1"], "QED": [0.8]}).to_csv(
         full, index=False)
+    _write_descriptor_contract(full)
     curated = run_root / "features" / "curated" / "features_ml.csv"
     curated.parent.mkdir(parents=True)
     pd.DataFrame({"identifier": ["A1"], "MolWt": [46.0]}).to_csv(

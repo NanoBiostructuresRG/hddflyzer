@@ -16,15 +16,15 @@ Usage
 
 import os
 import sys
-import glob
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 from typing import List, Optional
 
-from hddflyzer.config import get_features_path, get_path
-from hddflyzer.io import load_df
+from hddflyzer.config import get_path
+from hddflyzer.io import resolve_features_csv
+from hddflyzer.io.readers import read_feature_path
 from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.viz.colors import anabook_palette_8, TAG_COLORS
 
@@ -77,22 +77,9 @@ def _nice_label(feature: str) -> str:
 # ============================================================
 
 def _resolve_input(tag: str, allow_pickle: bool = False) -> str:
-    base = get_features_path(tag)
-    patterns = [
-        os.path.join(base, "features.csv"),
-        os.path.join(base, "features_*.csv"),
-    ]
-    if allow_pickle:
-        patterns.extend([
-            os.path.join(base, "features.pkl"),
-            os.path.join(base, "features_*.pkl"),
-        ])
-    for pattern in patterns:
-        files = sorted(glob.glob(pattern))
-        if files:
-            return files[0]
-    raise FileNotFoundError(
-        f"No features file found for tag '{tag}' in {base}")
+    # A strict publication always has a CSV; pickle-only legacy data is not
+    # a valid normal input, even with explicit pickle trust.
+    return resolve_features_csv(tag)
 
 
 def _clean_series(s: pd.Series,
@@ -115,7 +102,7 @@ def build_long_df(
     rows = []
     for tag in tags:
         path = _resolve_input(tag, allow_pickle=allow_pickle)
-        df   = load_df(path, allow_pickle=allow_pickle)
+        df   = read_feature_path(path, allow_pickle=allow_pickle)
         for feat in features:
             if feat not in df.columns:
                 print(f"[WARN] ({tag}) missing column: {feat}")

@@ -15,10 +15,15 @@ import os
 import sys
 import json
 import argparse
+from pathlib import Path
 import pandas as pd
 from typing import Dict, List, Set, Tuple
 
-from hddflyzer.config import get_path
+from hddflyzer.config import get_dataset_path, get_path
+from hddflyzer.io.readers import (
+    _load_features_with_identity, _validate_derived, _derived_provenance,
+    _derived_parent_hashes, _require_same_parent,
+)
 from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.io import update_manifest
 
@@ -136,10 +141,24 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
         print("  Run base stats first: python -m hddflyzer.chem.stats base <tag>")
         return False
 
+    root = Path(get_dataset_path(tag))
+    try:
+        table, matrix = _load_features_with_identity(tag)
+        _validate_derived(root, "base", matrix)
+        parent_hashes = _derived_parent_hashes(root, "pruning")
+    except (OSError, ValueError) as exc:
+        print(f"[ERROR] {exc}")
+        return False
     stats_df = pd.read_csv(stats_path)
     required = {"var_a", "var_b", "pearson_r", "spearman_r"}
     if not required.issubset(stats_df.columns):
         print(f"[ERROR] Missing columns in {STATS_FILENAME}: {required - set(stats_df.columns)}")
+        return False
+
+    if not (set(stats_df["var_a"]) | set(stats_df["var_b"])).issubset(
+        set(table.columns) - {"SMILES", "identifier"}
+    ):
+        print("[ERROR] Statistics contain descriptors absent from the current matrix.")
         return False
 
     print(f"[INFO] Tag: {tag} | Threshold: |r| >= {threshold:.2f}")
@@ -151,6 +170,12 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
 
     print(f"[INFO] Redundant pairs: {summary['n_redundant_pairs']}")
     print(f"[INFO] Redundancy groups: {summary['n_redundancy_groups']}")
+
+    try:
+        _require_same_parent(root, "pruning", matrix, parent_hashes)
+    except (OSError, ValueError) as exc:
+        print(f"[ERROR] {exc}")
+        return False
 
     output_dir = get_path("feature_pruning", tag)
     os.makedirs(output_dir, exist_ok=True)
@@ -164,9 +189,6 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
     if os.path.exists(legacy_summary):
         os.remove(legacy_summary)
     metadata_path = os.path.join(output_dir, "pruning_metadata.json")
-    with open(metadata_path, "w", encoding="utf-8") as f:
-        json.dump(summary, f, ensure_ascii=False, indent=2)
-
     with open(os.path.join(output_dir, "selected_features.txt"), "w", encoding="utf-8") as f:
         f.write("SELECTED FEATURES (non-pruned)\n")
         f.write("=" * 50 + "\n\n")
@@ -174,6 +196,9 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
         f.write(f"Total: {summary['n_selected']}\n\n")
         for feat in summary["selected_features"]:
             f.write(f"{feat}\n")
+    summary.update(_derived_provenance(root, "pruning", matrix, parent_hashes=parent_hashes))
+    with open(metadata_path, "w", encoding="utf-8") as f:
+        json.dump(summary, f, ensure_ascii=False, indent=2)
     update_manifest(
         tag,
         "chem.pruning",
@@ -182,6 +207,7 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
             "threshold": threshold,
             "n_selected": summary["n_selected"],
             "n_removed": summary["n_removed"],
+            "source_matrix": matrix,
         },
     )
 

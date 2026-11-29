@@ -176,6 +176,9 @@ def build_legacy_definitions() -> tuple[DescriptorDefinition, ...]:
     definitions = []
     for identifier in LEGACY_DESCRIPTOR_IDS:
         group = _legacy_group(identifier)
+        # Legacy non-registry formula/helper locators preserve archival identity.
+        # They are not callable targets in the current engine; inspect_catalog
+        # identifies them explicitly as historical without changing reference hashes.
 
         if identifier in UNSUPPORTED_TOPOLOGICAL:
             definitions.append(
@@ -335,7 +338,11 @@ def build_legacy_definitions() -> tuple[DescriptorDefinition, ...]:
                 notes="Callable is locally available; scientific validation is not implied.",
             )
         )
-    return tuple(definitions)
+    # Facets are documentary annotations joined by stable ID.  They are kept
+    # out of the calculation identity payload and do not promote any state.
+    from .facets import annotate_definitions
+
+    return annotate_definitions(definitions)
 
 
 def build_legacy_catalog() -> DescriptorCatalog:

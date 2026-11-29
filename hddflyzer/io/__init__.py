@@ -8,6 +8,7 @@ from .paths import (
     get_path,
 )
 from .readers import (
+    FeatureArtifactValidationError,
     EXCLUDED_SIMILARITY_FEATURES,
     FEATURES_FILE,
     FEATURES_METADATA,
@@ -27,6 +28,7 @@ from .readers import (
     load_npclassifier_success,
     load_selected_features,
     load_tanimoto,
+    validate_features_artifacts,
     resolve_features_csv,
     resolve_features_csv_latest,
 )

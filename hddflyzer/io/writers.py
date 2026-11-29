@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterable
 
 from hddflyzer.config import get_dataset_path
-from hddflyzer.utils.naming import validate_tag
+from hddflyzer.utils.naming import is_descriptor_evidence_path, validate_tag
 
 
 CANONICAL_WORKFLOW = ["registry", "chem", "dimred", "viz", "metadata/results"]
@@ -39,24 +39,41 @@ def write_json(path: str, data) -> str:
     return path
 
 
-def _manifest_file_state(tag: str, operations: list) -> dict:
+def _manifest_file_state(tag: str, operations: list, *, matrix=None) -> dict:
     """Return current files and stale operation references for a dataset."""
     root = get_dataset_path(tag)
     current_outputs = []
     if os.path.isdir(root):
-        for dirpath, _, filenames in os.walk(root):
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [
+                name for name in dirnames
+                if not is_descriptor_evidence_path(os.path.relpath(
+                    os.path.join(dirpath, name), root
+                ))
+            ]
             for filename in filenames:
                 full = os.path.join(dirpath, filename)
                 rel = os.path.relpath(full, root)
-                if rel == "manifest.json":
+                if (
+                    rel == "manifest.json"
+                    or is_descriptor_evidence_path(rel)
+                    or (
+                        os.path.islink(full)
+                        and is_descriptor_evidence_path(os.path.realpath(full))
+                    )
+                ):
                     continue
                 current_outputs.append(rel)
 
+    from .readers import _current_derived_outputs
+    present = set(current_outputs)
+    current_outputs = _current_derived_outputs(Path(root), current_outputs, matrix=matrix)
+    outdated = present - set(current_outputs)
     stale = []
     for op in operations:
         operation = op.get("operation")
         for rel in op.get("files", []):
-            if rel and not os.path.exists(os.path.join(root, rel)):
+            if rel and (rel in outdated or not os.path.exists(os.path.join(root, rel))):
                 stale.append({"operation": operation, "file": rel})
 
     return {
@@ -214,7 +231,13 @@ def update_manifest(tag: str, operation: str, files: Iterable[str], metadata=Non
 
     manifest["updated_at"] = record["timestamp"]
     manifest["operations"].append(record)
-    manifest.update(_manifest_file_state(tag, manifest["operations"]))
+    matrix = None
+    if operation == "chem.features" and metadata and "engine_result_canonical_sha256" in metadata:
+        # The strict publisher has validated staged bytes but deliberately
+        # promotes the completion marker only after the manifest succeeds.
+        from .readers import _matrix_identity
+        matrix = _matrix_identity(metadata)
+    manifest.update(_manifest_file_state(tag, manifest["operations"], matrix=matrix))
     manifest["workflow_contract"] = _workflow_contract(
         tag, manifest["operations"])
     if WORKFLOW_SUMMARY_FILENAME not in manifest["current_outputs"]:
@@ -237,7 +260,12 @@ def _relative_output_path(tag: str, file_path: str) -> str:
     if not _is_relative_to(resolved, root):
         raise ValueError(
             f"Manifest output is outside results/{tag}: {file_path}")
-    return os.path.relpath(str(resolved), str(root))
+    relative = os.path.relpath(str(resolved), str(root))
+    if is_descriptor_evidence_path(relative) or is_descriptor_evidence_path(candidate):
+        raise ValueError(
+            f"Descriptor evidence is not a normal manifest output: {file_path}"
+        )
+    return relative
 
 
 def _is_relative_to(path: Path, root: Path) -> bool:

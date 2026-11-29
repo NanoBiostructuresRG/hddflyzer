@@ -26,7 +26,7 @@ from sklearn.preprocessing import StandardScaler
 from scipy.stats import pearsonr
 
 from hddflyzer.config import get_path
-from hddflyzer.io import resolve_features_csv
+from hddflyzer.io import load_features_table
 from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.io import update_manifest
 from hddflyzer.utils.descriptors import (
@@ -34,6 +34,8 @@ from hddflyzer.utils.descriptors import (
     get_zero_variance_descriptors,
 )
 from hddflyzer.dimred.pca_utils import coerce_numeric
+
+PCA_COLOR_COLUMNS = ("QED", "Desirability_Profile")
 
 
 # ============================================================
@@ -115,7 +117,11 @@ def compute_pca(
         df,
         exclude_columns=["SMILES", "identifier", "row_id"],
     )
-    cats = categorize_descriptors(df.columns.tolist(), zero_vars)
+    try:
+        cats = categorize_descriptors(df.columns.tolist(), zero_vars, require_complete=True)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}")
+        return False
 
     hddf_cols  = cats["hddf"]
     base_valid = [c for c in cats["all_base"] if c not in zero_vars]
@@ -128,8 +134,7 @@ def compute_pca(
         return False
 
     # Common index — no NaNs in BASE + HDDF + color variables
-    color_cols = ["QED", "Desirability_Profile"]
-    must_have  = sorted(set(base_valid + hddf_cols + color_cols))
+    must_have = sorted(set(base_valid + hddf_cols + list(PCA_COLOR_COLUMNS)))
     idx = df[must_have].dropna().index
 
     if len(idx) < 2:
@@ -266,12 +271,11 @@ def run(tag: str) -> bool:
     Writes : results/{tag}/dimred/pca/
     """
     try:
-        input_file = resolve_features_csv(tag)
+        df, _ = load_features_table(tag)
     except FileNotFoundError as e:
         print(f"[ERROR] {e}")
         return False
 
-    df = pd.read_csv(input_file)
     return compute_pca(df, tag, output_dir=get_path("pca", tag))
 
 

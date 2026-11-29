@@ -5,6 +5,15 @@
 import pandas as pd
 
 
+# Names reserved for molecular identity and source metadata, compared without
+# case sensitivity. They are not available as descriptor output columns.
+MOLECULAR_METADATA_COLUMNS = frozenset({
+    "identifier", "id", "compound_id", "molecule_id", "row_id",
+    "smiles", "raw_smiles", "canonical_smiles", "valid_smiles",
+    "mol_parse_status", "source_file", "source_row",
+})
+
+
 def find_smiles_column(df: pd.DataFrame) -> str:
     """
     Auto-detect the SMILES column in a DataFrame.

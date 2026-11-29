@@ -25,7 +25,9 @@ Examples
     hddflyzer chem npc          aocd
     hddflyzer chem tanimoto     aocd
     hddflyzer chem sampling     aocd k_per_stratum=300
-    hddflyzer chem features     aocd
+    hddflyzer chem features     aocd --profile-file profile.json
+    hddflyzer chem descriptors  catalog
+    hddflyzer chem descriptors  profiles
     hddflyzer chem curate-features aocd
     hddflyzer chem reference-features aocd --reference
     hddflyzer chem stats        base aocd
@@ -42,8 +44,7 @@ Examples
     hddflyzer dimred umap       tanimoto aocd
     hddflyzer dimred umap       pruning  aocd
 
-    hddflyzer pipeline run      aocd
-    hddflyzer pipeline run      aocd --skip-dimred
+    hddflyzer pipeline run      aocd --stages chem.features --profile-file profile.json
 
     hddflyzer viz distributions aocd,dianatdb "MW,TPSA"
     hddflyzer viz correlations  hddf  aocd
@@ -61,6 +62,7 @@ Examples
 """
 
 import sys
+import json
 
 from hddflyzer.version import __version__
 
@@ -106,6 +108,16 @@ def _chem(args):
     elif sub == "features":
         from hddflyzer.chem.feature_engineering import main
         _run_submain(main, ["hddflyzer"] + rest)
+    elif sub == "descriptors":
+        if not rest or rest[0] not in ("catalog", "profiles"):
+            print("Usage: hddflyzer chem descriptors catalog|profiles")
+            return
+        from hddflyzer.chem.descriptor_workflow import inspection_document
+        document = inspection_document(rest[0])
+        if len(rest) > 1:
+            print(f"[ERROR] Unknown descriptor inspection option: {rest[1]}")
+            sys.exit(1)
+        print(json.dumps(document, ensure_ascii=False, indent=2, allow_nan=False))
     elif sub in ("curate-features", "curate", "ml-features"):
         from hddflyzer.chem.feature_curation import main
         _run_submain(main, ["hddflyzer"] + rest)
@@ -235,12 +247,27 @@ def _pipeline_run(args):
     include_dimred = True
     save_pickle = False
     continue_on_error = False
+    profile = None
+    profile_file = None
 
+    seen_options = set()
     i = 1
     while i < len(args):
         arg = args[i]
-        if arg == "--stages" and i + 1 < len(args):
-            stage_names = [s.strip() for s in args[i + 1].split(",") if s.strip()]
+        if arg in seen_options:
+            print(f"[ERROR] {arg} may be specified only once")
+            sys.exit(1)
+        seen_options.add(arg)
+        if arg in {"--stages", "--profile", "--profile-file"} and (
+            i + 1 >= len(args) or args[i + 1].startswith("--")
+        ):
+            print(f"[ERROR] {arg} requires a value")
+            sys.exit(1)
+        if arg == "--stages":
+            stage_names = [s.strip() for s in args[i + 1].split(",")]
+            if not all(stage_names):
+                print("[ERROR] --stages requires nonempty comma-separated stage names")
+                sys.exit(1)
             i += 2
         elif arg == "--skip-sample":
             include_sample = False
@@ -254,20 +281,36 @@ def _pipeline_run(args):
         elif arg == "--continue-on-error":
             continue_on_error = True
             i += 1
+        elif arg == "--profile" and i + 1 < len(args):
+            profile = args[i + 1]
+            i += 2
+        elif arg == "--profile-file" and i + 1 < len(args):
+            profile_file = args[i + 1]
+            i += 2
         else:
             print(f"[ERROR] Unknown or incomplete option: {arg}")
             _usage_pipeline()
             sys.exit(1)
 
+    if profile is not None and profile_file is not None:
+        print("[ERROR] --profile and --profile-file are mutually exclusive")
+        sys.exit(1)
+
     from hddflyzer.pipeline import execute_workflow
-    execution = execute_workflow(
-        tag=tag,
-        stage_names=stage_names,
-        include_sample=include_sample,
-        include_dimred=include_dimred,
-        save_pickle=save_pickle,
-        continue_on_error=continue_on_error,
-    )
+    try:
+        execution = execute_workflow(
+            tag=tag,
+            stage_names=stage_names,
+            include_sample=include_sample,
+            include_dimred=include_dimred,
+            save_pickle=save_pickle,
+            continue_on_error=continue_on_error,
+            profile=profile,
+            profile_file=profile_file,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        print(f"[ERROR] {exc}")
+        sys.exit(1)
     _print_pipeline_outputs(tag)
     if not execution.ok:
         sys.exit(1)
@@ -286,7 +329,9 @@ Subcommands:
   tanimoto     <tag>                       Tanimoto matrix
   sampling     <tag> [key=value ...]       Stratified sampling
   sample       <tag> [key=value ...]       Alias for sampling
-  features     <tag> [--sampled] [--save-pkl] Intrinsic molecular descriptors
+  features     <tag> (--profile ID | --profile-file PATH) [--diagnostic]
+                                             Intrinsic molecular descriptors
+  descriptors  catalog|profiles              Read-only descriptor inspection
   curate-features <tag>                    ML-ready curated descriptor table
   curate       <tag>                       Alias for curate-features
   ml-features  <tag>                       Alias for curate-features
@@ -348,14 +393,20 @@ def _usage_pipeline():
 hddflyzer pipeline <subcommand> [args]
 
 Subcommands:
-  run          <tag> [options]             End-to-end real-data workflow
+  run          <tag> [options]             Run a compatible explicit stage plan
 
 Options for run:
-  --stages a,b,c                           Run selected stage names only
+  --stages a,b,c                           Run selected stage names in explicit order
   --skip-sample                            Skip stratified sampling
   --skip-dimred                            Skip t-SNE and UMAP stages
   --save-pkl                               Save optional feature pickle
   --continue-on-error                      Continue after failed stages
+  --profile ID                             Explicit named configuration
+  --profile-file PATH                      Explicit executable custom JSON
+
+Use --profile or --profile-file only with chem.features. Specify options once.
+The default stage sequence has historical column requirements; select a
+compatible explicit plan. Omitted prerequisites are not inserted.
 """.strip())
 
 

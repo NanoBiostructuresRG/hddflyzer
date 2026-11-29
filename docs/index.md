@@ -38,19 +38,19 @@
     <article class="hdf-card">
       <span class="hdf-card__icon">REG</span>
       <h3>Registry</h3>
-      <p>Build a canonical molecule registry from local SDF, CSV, or SMILES collections.</p>
+      <p>Build a canonical molecule registry from local CSV collections.</p>
     </article>
 
     <article class="hdf-card">
       <span class="hdf-card__icon">DSC</span>
       <h3>Descriptors &amp; similarity</h3>
-      <p>Compute molecular descriptors and Tanimoto similarity matrices with full provenance.</p>
+      <p>Compute explicitly selected molecular descriptors and Tanimoto similarity matrices with recorded provenance.</p>
     </article>
 
     <article class="hdf-card">
       <span class="hdf-card__icon">VIZ</span>
       <h3>Projection &amp; visualization</h3>
-      <p>Reduce dimensionality with PCA, t-SNE, and UMAP, then generate publication-ready figures.</p>
+      <p>Reduce compatible molecular spaces with PCA, t-SNE, and UMAP, then generate figures for inspection.</p>
     </article>
   </div>
 </section>
@@ -67,9 +67,9 @@ This connected record allows completed analyses to be revisited, inspected, comp
 
 ## Molecular Features Represented
 
-HDDFlyzer builds descriptor tables from molecular features calculated for each compound. These features describe complementary aspects of molecular structure and provide the numerical basis for similarity analysis, dimensionality reduction, and visualization.
+The catalog contains descriptor identities with distinct technical and scientific statuses. The following examples illustrate its coverage, not a default executable profile or a closed scientific taxonomy. Ordinary strict calculation requires an explicit supported 1D/2D selection. Candidate descriptors, pending HDDF scores, and deferred 3D descriptors are not enabled merely by registration.
 
-| Descriptor group | Representative features used by HDDFlyzer |
+| Illustrative aspect | Representative catalog identities |
 |---|---|
 | Size and composition | `MW`, `HeavyAtomCount`, `HeavyAtomMolWt`, `NumHeteroatoms`, `NumValenceElectrons` |
 | Polarity and molecular surface | `TPSA`, `LabuteASA`, `MolMR`, `PolarSurfaceArea_Fraction`, `PolarAtom_Fraction` |
@@ -86,7 +86,7 @@ Fingerprint/Tanimoto outputs such as `morgan_tanimoto`, `atompair_tanimoto`, and
 
 In HDDFlyzer, a plot is treated as the visible outcome of a computational path. That path includes the molecular collection, the descriptor or similarity representation, the dimensionality-reduction method, and the parameters used during execution.
 
-By keeping these elements together, HDDFlyzer makes it easier to return to a previous analysis, inspect the generated artifacts, and compare molecular representations using consistent molecule identities. The focus is practical provenance: knowing how a result was produced and how to find the files that support it.
+By keeping these elements together, HDDFlyzer makes it easier to inspect generated artifacts. Verified intrinsic matrices and selected derived products have additional consistency checks. Scientific use requires an independent audit of source-to-registry identity; the inherited preparation step may change identifier tokens or omit rows. See [Usage](usage.md#input-data) for the limitations.
 
 <section class="hdf-figure-pair">
   <figure>
@@ -104,8 +104,8 @@ By keeping these elements together, HDDFlyzer makes it easier to return to a pre
 
 | You provide | HDDFlyzer returns |
 |---|---|
-| A local molecular collection (SDF, CSV, or SMILES file). | A structured `results/<tag>/` folder with all outputs. |
-| A dataset tag and workflow parameters. | Descriptor tables, similarity matrices, and projection coordinates. |
+| A local molecular collection in CSV format. | A structured `results/<tag>/` folder with all outputs. |
+| A dataset tag, explicit descriptor profile, and compatible workflow parameters. | Descriptor tables, similarity matrices, or projection coordinates for the requested successful stages. |
 | Optional group definitions for comparison. | Figures, metadata, a manifest, and a workflow summary. |
 
 ## Citation

@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from hddflyzer.config import settings
-from hddflyzer.utils.naming import validate_tag
+from hddflyzer.io.readers import _current_derived_outputs
+from hddflyzer.utils.naming import is_descriptor_evidence_path, validate_tag
 
 from .artifacts import (
     KIND_DESCRIPTOR_TABLE,
@@ -63,14 +64,20 @@ class WorkflowRun:
 
     @property
     def current_outputs(self) -> list[str]:
-        """list of str: Currently registered manifest output paths."""
-        return list(self.manifest.get("current_outputs", []))
+        """list of str: Current ordinary output paths, excluding attempt evidence."""
+        return _current_derived_outputs(self.manifest_path.parent, [
+            path for path in self.manifest.get("current_outputs", [])
+            if not is_descriptor_evidence_path(path)
+        ])
 
     @property
     def output_categories(self) -> dict[str, list[str]]:
         """dict: Output paths grouped by workflow area."""
+        current = set(self.current_outputs)
         return {
-            category: list(outputs)
+            category: [
+                path for path in outputs if path in current
+            ]
             for category, outputs in self.manifest.get(
                 "output_categories", {}
             ).items()
@@ -184,6 +191,8 @@ class WorkflowRun:
                 self.manifest_path.parent,
                 relative_path,
             )
+            if is_descriptor_evidence_path(artifact_path):
+                continue
             display_path = _display_path(relative_path)
             artifact_category = _category_for_output(
                 relative_path, output_categories)

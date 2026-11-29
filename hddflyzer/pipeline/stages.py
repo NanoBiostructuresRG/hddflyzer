@@ -16,11 +16,17 @@ class FunctionStage:
     operation: Callable[[PipelineContext], bool]
 
     def run(self, context: PipelineContext) -> StageResult:
-        ok = bool(self.operation(context))
+        try:
+            ok = bool(self.operation(context))
+            message = "completed" if ok else "failed"
+        except Exception as exc:
+            ok = False
+            message = f"{type(exc).__name__}: {exc}"
+            print(f"[ERROR] {self.name}: {message}")
         return StageResult(
             name=self.name,
             ok=ok,
-            message="completed" if ok else "failed",
+            message=message,
         )
 
 
@@ -77,9 +83,11 @@ def _sample(context: PipelineContext) -> bool:
 
 
 def _features(context: PipelineContext) -> bool:
-    from hddflyzer.chem.feature_engineering import run
-    return run(
+    from hddflyzer.chem.descriptor_workflow import _run_resolved_descriptor_workflow
+    return _run_resolved_descriptor_workflow(
         context.tag,
+        context.profile,
+        profile_file_sha256=context.profile_file_sha256,
         sampled=False,
         save_pickle=context.save_pickle,
     )

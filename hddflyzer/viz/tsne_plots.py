@@ -26,6 +26,8 @@ Usage
 """
 
 import os
+from pathlib import Path
+from hddflyzer.io.readers import _validate_derived_path
 import sys
 import glob
 import shutil
@@ -236,6 +238,7 @@ def _find_tsne_pruning_file(tag: str) -> str:
     base = get_path("tsne", tag, "pruning")
     path = os.path.join(base, "tsne_pruning_coordinates.csv")
     if os.path.exists(path):
+        _validate_derived_path(Path(path))
         return path
     raise FileNotFoundError(
         f"No t-SNE pruning file in {base}\n"
@@ -345,7 +348,7 @@ def plot_tsne_pruning(tag: str,
     try:
         tsne_file = _find_tsne_pruning_file(tag)
         df = pd.read_csv(tsne_file)
-    except FileNotFoundError as e:
+    except (OSError, ValueError) as e:
         print(f"[ERROR] {e}")
         return False
 

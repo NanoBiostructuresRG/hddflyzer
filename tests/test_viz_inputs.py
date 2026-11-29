@@ -14,7 +14,8 @@ from hddflyzer.results import (
     WorkflowRun,
     load_artifact,
 )
-from hddflyzer.viz.correlations import HDDF_PAIRS, plot_hddf_scatters
+from hddflyzer.viz.correlations import plot_hddf_scatters
+from tests.descriptor_artifacts import write_strict_features
 from hddflyzer.viz.inputs import VizInputs, resolve_viz_inputs
 
 
@@ -38,13 +39,13 @@ def _workflow_run(tmp_path, outputs=None, categories=None):
     )
 
 
-def _write_hddf_features(path):
+def _write_supported_features(path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    columns = sorted(set(col for pair in HDDF_PAIRS for col in pair))
-    data = {"identifier": ["A1", "A2", "A3"]}
-    for idx, column in enumerate(columns):
-        data[column] = [idx + 1.0, idx + 2.0, idx + 4.0]
-    pd.DataFrame(data).to_csv(path, index=False)
+    write_strict_features(path, pd.DataFrame({
+        "SMILES": ["CCO", "CCN", "CCC"],
+        "identifier": ["A1", "A2", "A3"],
+        "QED": [0.0] * 3, "MW": [0.0] * 3,
+    }))
 
 
 def test_resolve_viz_inputs_returns_existing_category_paths(tmp_path):
@@ -102,7 +103,7 @@ def test_resolve_viz_inputs_rejects_absent_required_output(tmp_path):
 
 def test_resolve_viz_inputs_resolves_descriptor_table_by_kind(tmp_path):
     features = tmp_path / "results" / "aocd" / "features" / "full" / "features.csv"
-    _write_hddf_features(features)
+    _write_supported_features(features)
     run = _workflow_run(
         tmp_path,
         outputs=["features/full/features.csv"],
@@ -117,7 +118,7 @@ def test_resolve_viz_inputs_resolves_descriptor_table_by_kind(tmp_path):
 
 def test_resolve_viz_inputs_resolves_by_kind_and_category(tmp_path):
     features = tmp_path / "results" / "aocd" / "features" / "full" / "features.csv"
-    _write_hddf_features(features)
+    _write_supported_features(features)
     run = _workflow_run(
         tmp_path,
         outputs=["features/full/features.csv"],
@@ -146,11 +147,13 @@ def test_resolve_viz_inputs_rejects_missing_kind(tmp_path):
 
 
 def test_plot_hddf_scatters_keeps_tag_interface(monkeypatch, tmp_path):
+    # Exercise the input interface with supported descriptors, not pending HDDF scores.
+    monkeypatch.setattr("hddflyzer.viz.correlations.HDDF_PAIRS", [("QED", "MW")])
     monkeypatch.setattr(settings, "RESULTS_DIR", str(tmp_path / "results"))
     features = (
         tmp_path / "results" / "aocd" / "features" / "full" / "features.csv"
     )
-    _write_hddf_features(features)
+    _write_supported_features(features)
 
     assert plot_hddf_scatters("aocd") is True
     assert (
@@ -164,11 +167,13 @@ def test_plot_hddf_scatters_keeps_tag_interface(monkeypatch, tmp_path):
 
 
 def test_plot_hddf_scatters_accepts_viz_inputs(monkeypatch, tmp_path):
+    # Exercise the input interface with supported descriptors, not pending HDDF scores.
+    monkeypatch.setattr("hddflyzer.viz.correlations.HDDF_PAIRS", [("QED", "MW")])
     monkeypatch.setattr(settings, "RESULTS_DIR", str(tmp_path / "results"))
     features = (
         tmp_path / "results" / "aocd" / "features" / "full" / "features.csv"
     )
-    _write_hddf_features(features)
+    _write_supported_features(features)
     run = _workflow_run(
         tmp_path,
         outputs=["features/full/features.csv"],
@@ -189,11 +194,13 @@ def test_plot_hddf_scatters_accepts_viz_inputs(monkeypatch, tmp_path):
 
 
 def test_plot_hddf_scatters_accepts_loaded_artifact(monkeypatch, tmp_path):
+    # Exercise the input interface with supported descriptors, not pending HDDF scores.
+    monkeypatch.setattr("hddflyzer.viz.correlations.HDDF_PAIRS", [("QED", "MW")])
     monkeypatch.setattr(settings, "RESULTS_DIR", str(tmp_path / "results"))
     features = (
         tmp_path / "results" / "aocd" / "features" / "full" / "features.csv"
     )
-    _write_hddf_features(features)
+    _write_supported_features(features)
     artifact = ResultArtifact(
         path=features,
         relative_path="features/full/features.csv",

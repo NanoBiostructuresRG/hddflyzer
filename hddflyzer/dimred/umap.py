@@ -39,7 +39,12 @@ from sklearn.preprocessing import StandardScaler
 from typing import Dict, List, Optional, Tuple
 from datetime import datetime
 
-from hddflyzer.config import get_features_path, get_path
+from hddflyzer.config import get_dataset_path, get_features_path, get_path
+from pathlib import Path
+from hddflyzer.io.readers import (
+    _load_features_with_identity, _load_current_selection, _derived_provenance,
+    _derived_parent_hashes, _require_same_parent,
+)
 from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.utils.descriptors import (
     categorize_descriptors,
@@ -50,7 +55,6 @@ from hddflyzer.io import (
     align_tanimoto_with_npclassifier,
     load_features_table,
     load_npclassifier_success,
-    load_selected_features,
     load_tanimoto,
     update_manifest,
 )
@@ -266,7 +270,6 @@ def run_features(
     n_neighbors_list = n_neighbors_list or DEFAULT_N_NEIGHBORS
     min_dist_list    = min_dist_list    or DEFAULT_MIN_DIST
     output_dir       = get_path("umap", tag, "features")
-    os.makedirs(output_dir, exist_ok=True)
 
     try:
         df = _load_dataset(tag)
@@ -279,7 +282,11 @@ def run_features(
         df.select_dtypes(include=[np.number])
           .replace([np.inf, -np.inf], np.nan)
     )
-    cats     = categorize_descriptors(df.columns.tolist(), zero_vars)
+    try:
+        cats = categorize_descriptors(df.columns.tolist(), zero_vars, require_complete=True)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}")
+        return False
     all_desc = cats["all_base"] + cats["hddf"]
     all_desc = [c for c in all_desc if c in df.columns]
 
@@ -375,6 +382,7 @@ def run_features(
     coords_path = os.path.join(output_dir, f"umap_features_coordinates{sfx}.csv")
     meta_path   = os.path.join(output_dir, f"umap_features_metadata{sfx}.json")
 
+    os.makedirs(output_dir, exist_ok=True)
     coords_df.to_csv(coords_path, index=False)
     _clean_legacy_outputs(output_dir, ["umap_coordinates*.csv", "umap_metadata*.json"])
 
@@ -555,12 +563,12 @@ def run_pruning(
     n_neighbors_list = n_neighbors_list or DEFAULT_N_NEIGHBORS
     min_dist_list    = min_dist_list    or DEFAULT_MIN_DIST
     output_dir       = get_path("umap", tag, "pruning")
-    os.makedirs(output_dir, exist_ok=True)
-
+    root = Path(get_dataset_path(tag))
     try:
-        df       = _load_dataset(tag)
-        features = load_selected_features(tag, excluded=EXCLUDED_FOR_UMAP)
-    except FileNotFoundError as e:
+        df, matrix = _load_features_with_identity(tag)
+        features = _load_current_selection(tag, df, matrix, EXCLUDED_FOR_UMAP)
+        parent_hashes = _derived_parent_hashes(root, "umap")
+    except (OSError, ValueError) as e:
         print(f"[ERROR] {e}")
         return False
 
@@ -568,7 +576,7 @@ def run_pruning(
         print(f"[ERROR] Too few selected features ({len(features)}).")
         return False
 
-    base_desc = [c for c in features if c in df.columns]
+    base_desc = features
     if len(base_desc) < 2:
         print(f"[ERROR] Too few features present in dataset ({len(base_desc)}).")
         return False
@@ -618,6 +626,12 @@ def run_pruning(
     coords_path = os.path.join(output_dir, "umap_pruning_coordinates.csv")
     meta_path   = os.path.join(output_dir, "umap_pruning_metadata.json")
 
+    try:
+        _require_same_parent(root, "umap", matrix, parent_hashes)
+    except (OSError, ValueError) as exc:
+        print(f"[ERROR] {exc}")
+        return False
+    os.makedirs(output_dir, exist_ok=True)
     coords_df.to_csv(coords_path, index=False)
     _clean_legacy_outputs(output_dir, ["umap_coordinates*.csv", "umap_metadata*.json"])
     meta = {
@@ -634,6 +648,7 @@ def run_pruning(
         "coordinate_spaces": _umap_interpretation("pruning"),
         "timestamp": datetime.now().isoformat(),
     }
+    meta.update(_derived_provenance(root, "umap", matrix, parent_hashes=parent_hashes))
     with open(meta_path, "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
     update_manifest(tag, "dimred.umap.pruning", [coords_path, meta_path], meta)

@@ -1,25 +1,17 @@
-﻿# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 
 """
 Molecular feature engineering for HDDFlyzer.
 
-Calculates intrinsic molecular descriptors per compound. Reference-dependent
-Tanimoto and MCS features are exposed through a separate operation because
-they describe molecule-reference pairs, not molecules alone.
+Calculates an explicitly configured intrinsic descriptor representation per
+compound through the unified descriptor engine. Reference-dependent Tanimoto
+and MCS features remain a separate operation because they describe
+molecule-reference pairs, not molecules alone.
 
-Categories
-----------
-Constitutional  : 17 descriptors (1D)
-Topological     : 25 descriptors (2D)
-Electronic      : 10 descriptors (3D)
-Geometrical     :  5 descriptors (3D)
-Hybrid          :  6 descriptors (derived ratios)
-HDDF            :  5 descriptors (QED, LeadLikeness, Pharma_Complexity,
-                                  Synthetic_Accessibility, Desirability_Profile)
 Usage
 -----
-    python -m hddflyzer.chem.feature_engineering <tag>
-    python -m hddflyzer.chem.feature_engineering aocd
+    python -m hddflyzer.chem.feature_engineering <tag> --profile-file profile.json
+    python -m hddflyzer.chem.feature_engineering <tag> --profile rdkit_2d_complete_registry --diagnostic
     python -m hddflyzer.chem.feature_engineering reference aocd --reference rosiglitazone
 """
 
@@ -30,8 +22,8 @@ import json
 import pandas as pd
 import numpy as np
 from rdkit import Chem, RDLogger, rdBase
-from rdkit.Chem import AllChem, DataStructs, Descriptors
-from rdkit.Chem import MACCSkeys, QED as rdQED
+from rdkit.Chem import DataStructs
+from rdkit.Chem import MACCSkeys
 from rdkit.Chem.AtomPairs import Pairs, Torsions
 from rdkit.Chem import rdFMCS
 from rdkit.Chem import rdFingerprintGenerator
@@ -74,180 +66,40 @@ REFERENCE_FLOAT_DECIMALS = 6
 # MOLECULAR DESCRIPTORS
 # ============================================================
 
-def calculate_molecular_descriptors(smiles: str) -> Optional[Dict]:
+def calculate_molecular_descriptors(
+    smiles: str,
+    profile,
+    *,
+    identifier: str = "molecule",
+    catalog=None,
+    mode="strict",
+) -> Optional[Dict]:
+    """Calculate one explicit ordered descriptor configuration.
+
+    This compatibility projection delegates to the unified descriptor engine.
+    It returns None for invalid molecular input and preserves None for any
+    non-calculated cell. No configuration is implicit.
     """
-    Calculate 78 molecular descriptors from a SMILES string.
+    from hddflyzer.chem.descriptor_workflow import resolve_profile_selection
+    from hddflyzer.chem.descriptors import (
+        DescriptorEngine,
+        DescriptorResultStatus,
+        build_full_catalog,
+    )
 
-    Returns None if the SMILES is invalid.
-    """
-    mol = Chem.MolFromSmiles(smiles)
-    if mol is None:
+    definition, _ = resolve_profile_selection(profile)
+    engine = DescriptorEngine(catalog or build_full_catalog())
+    result = engine.calculate_molecule(identifier, smiles, definition, mode=mode)
+    if not result.valid:
         return None
-
-    d = {}
-
-    try:
-        # --- Constitutional (17) ---
-        d["MW"]                  = Descriptors.MolWt(mol)
-        d["MolLogP"]             = Descriptors.MolLogP(mol)
-        d["NumHDonors"]          = Descriptors.NumHDonors(mol)
-        d["NumRotatableBonds"]   = Descriptors.NumRotatableBonds(mol)
-        d["FractionCSP3"]        = Descriptors.FractionCSP3(mol)
-        d["RingCount"]           = Descriptors.RingCount(mol)
-        d["HeavyAtomCount"]      = Descriptors.HeavyAtomCount(mol)
-        d["HeavyAtomMolWt"]      = Descriptors.HeavyAtomMolWt(mol)
-        d["NHOHCount"]           = Descriptors.NHOHCount(mol)
-        d["NOCount"]             = Descriptors.NOCount(mol)
-        d["NumHAcceptors"]       = Descriptors.NumHAcceptors(mol)
-        d["NumHeteroatoms"]      = Descriptors.NumHeteroatoms(mol)
-        d["NumValenceElectrons"] = Descriptors.NumValenceElectrons(mol)
-        d["HallKierAlpha"]       = Descriptors.HallKierAlpha(mol)
-        d["MolMR"]               = Descriptors.MolMR(mol)
-        d["TPSA"]                = Descriptors.TPSA(mol)
-        d["LabuteASA"]           = Descriptors.LabuteASA(mol)
-
-        # --- Topological (25) ---
-        d["BalabanJ"]  = Descriptors.BalabanJ(mol)
-        d["BertzCT"]   = Descriptors.BertzCT(mol)
-        d["Chi0"]  = Descriptors.Chi0(mol)
-        d["Chi1"]  = Descriptors.Chi1(mol)
-        d["Chi2"]  = Descriptors.Chi2n(mol)
-        d["Chi3"]  = Descriptors.Chi3n(mol)
-        d["Chi4"]  = Descriptors.Chi4n(mol)
-        d["Chi0v"] = Descriptors.Chi0v(mol)
-        d["Chi1v"] = Descriptors.Chi1v(mol)
-        d["Chi2v"] = Descriptors.Chi2v(mol)
-        d["Chi3v"] = Descriptors.Chi3v(mol)
-        d["Chi4v"] = Descriptors.Chi4v(mol)
-        d["Kappa1"] = Descriptors.Kappa1(mol)
-        d["Kappa2"] = Descriptors.Kappa2(mol)
-        d["Kappa3"] = Descriptors.Kappa3(mol)
-        d["Ipc"]    = Descriptors.Ipc(mol)
-
-        try:
-            d["EccentricConnectivityIndex"] = Chem.GraphDescriptors.CalcEccentricConnectivityIndex(mol)
-        except Exception:
-            d["EccentricConnectivityIndex"] = 0.0
-        try:
-            d["Zagreb1"] = Chem.GraphDescriptors.CalcZagrebIndex1(mol)
-            d["Zagreb2"] = Chem.GraphDescriptors.CalcZagrebIndex2(mol)
-        except Exception:
-            d["Zagreb1"] = d["Zagreb2"] = 0.0
-        try:
-            d["Platt"] = Chem.GraphDescriptors.CalcPlatt(mol)
-        except Exception:
-            d["Platt"] = 0.0
-        try:
-            d["NumRadicalElectrons"] = Descriptors.NumRadicalElectrons(mol)
-            d["NumAliphaticRings"]   = Descriptors.NumAliphaticRings(mol)
-            d["NumAromaticRings"]    = Descriptors.NumAromaticRings(mol)
-            d["NumSaturatedRings"]   = Descriptors.NumSaturatedRings(mol)
-            d["NumHeterocycles"]     = Descriptors.NumHeterocycles(mol)
-        except Exception:
-            pass
-
-        # --- Electronic (10) ---
-        d["MaxPartialCharge"]    = Descriptors.MaxPartialCharge(mol)
-        d["MinPartialCharge"]    = Descriptors.MinPartialCharge(mol)
-        d["MaxAbsPartialCharge"] = Descriptors.MaxAbsPartialCharge(mol)
-        d["MinAbsPartialCharge"] = Descriptors.MinAbsPartialCharge(mol)
-        try:
-            d["PEOE_VSA1"]  = Descriptors.PEOE_VSA1(mol)
-            d["PEOE_VSA2"]  = Descriptors.PEOE_VSA2(mol)
-            d["SMR_VSA1"]   = Descriptors.SMR_VSA1(mol)
-            d["SMR_VSA2"]   = Descriptors.SMR_VSA2(mol)
-            d["SlogP_VSA1"] = Descriptors.SlogP_VSA1(mol)
-            d["SlogP_VSA2"] = Descriptors.SlogP_VSA2(mol)
-        except Exception:
-            pass
-
-        # --- Geometrical (5) ---
-        try:
-            d["PMI1"] = Descriptors.PMI1(mol)
-            d["PMI2"] = Descriptors.PMI2(mol)
-            d["PMI3"] = Descriptors.PMI3(mol)
-            d["NPR1"] = Descriptors.NPR1(mol)
-            d["NPR2"] = Descriptors.NPR2(mol)
-        except Exception:
-            d["PMI1"] = d["PMI2"] = d["PMI3"] = 0.0
-            d["NPR1"] = d["NPR2"] = 0.0
-
-        # --- Hybrid (6) ---
-        d["MolLogP_MW_Ratio"]        = d["MolLogP"] / d["MW"] if d["MW"] > 0 else 0.0
-        d["HDonor_Acceptor_Ratio"]   = d["NumHDonors"] / d["NumHAcceptors"] if d["NumHAcceptors"] > 0 else 0.0
-        d["RotatableBonds_Fraction"] = d["NumRotatableBonds"] / d["HeavyAtomCount"] if d["HeavyAtomCount"] > 0 else 0.0
-        d["PolarSurfaceArea_Fraction"] = d["TPSA"] / d["MW"] if d["MW"] > 0 else 0.0
-        d["PolarAtom_Fraction"]      = d["NumHeteroatoms"] / d["HeavyAtomCount"] if d["HeavyAtomCount"] > 0 else 0.0
-        d["MolDensity_Index"]        = d["MW"] / d["LabuteASA"] if d["LabuteASA"] > 0 else 0.0
-
-        # --- HDDF (5) ---
-        d["QED"] = rdQED.qed(mol)
-
-        d["LeadLikeness_Score"] = _calculate_lead_score(d)
-        d["Pharma_Complexity"]  = _calculate_pharma_complexity(d)
-        d["Synthetic_Accessibility"] = _calculate_synthetic_accessibility(d)
-        d["Desirability_Profile"] = _calculate_desirability_profile(d)
-
-    except Exception as e:
-        print(f"[WARN] Descriptor error for {smiles}: {e}")
-        return None
-
-    return d
-
-
-# ============================================================
-# HDDF SCORING FUNCTIONS
-# ============================================================
-
-def _calculate_lead_score(d: Dict) -> float:
-    mw_score   = 1.0 if 250 <= d["MW"] <= 350 else (0.7 if 200 <= d["MW"] <= 400 else 0.3)
-    logp_score = 1.0 if 1.0 <= d["MolLogP"] <= 3.0 else (0.7 if 0.5 <= d["MolLogP"] <= 3.5 else 0.3)
-    hbd_score  = 1.0 if d["NumHDonors"] <= 3 else (0.7 if d["NumHDonors"] <= 4 else 0.3)
-    rotb_score = 1.0 if d["NumRotatableBonds"] <= 5 else (0.7 if d["NumRotatableBonds"] <= 7 else 0.3)
-    complexity = (
-        d["FractionCSP3"] * 0.4
-        + (min(d["RingCount"], 4) / 4.0) * 0.3
-        + (1.0 - min(d["NumRotatableBonds"] / 10.0, 1.0)) * 0.3
-    )
-    return mw_score * 0.25 + logp_score * 0.25 + hbd_score * 0.20 + rotb_score * 0.15 + complexity * 0.15
-
-
-def _calculate_pharma_complexity(d: Dict) -> float:
-    return (
-        d["NumHDonors"] * 0.3
-        + d["FractionCSP3"] * 0.2
-        + d["NumHAcceptors"] * 0.3
-        + d.get("NumAromaticRings", 0) * 0.2
-    )
-
-
-def _calculate_synthetic_accessibility(d: Dict) -> float:
-    return (
-        (1.0 - min(d["RingCount"] / 6.0, 1.0)) * 0.25
-        + (1.0 - min(d.get("NumChiralCenters", 0) / 4.0, 1.0)) * 0.30
-        + (1.0 - min(d["NumRotatableBonds"] / 12.0, 1.0)) * 0.20
-        + d["FractionCSP3"] * 0.15
-        + (1.0 - min((d["HeavyAtomCount"] * 0.5) / 8.0, 1.0)) * 0.10
-    )
-
-
-def _calculate_desirability_profile(d: Dict) -> float:
-    mw_score   = 1.0 - min(abs(d["MW"] - 350) / 300, 1.0)
-    logp_score = 1.0 - min(abs(d["MolLogP"] - 2.5) / 4.0, 1.0)
-    tpsa_score = 1.0 - min(abs(d["TPSA"] - 80) / 120, 1.0)
-    hbd_score  = 1.0 - min(d["NumHDonors"] / 8.0, 1.0)
-    hba_score  = 1.0 - min(d["NumHAcceptors"] / 12.0, 1.0)
-    rotb_score = 1.0 - min(d["NumRotatableBonds"] / 10.0, 1.0)
-    score = (
-        mw_score   * 0.20
-        + logp_score * 0.25
-        + tpsa_score * 0.20
-        + hbd_score  * 0.15
-        + hba_score  * 0.10
-        + rotb_score * 0.10
-    )
-    return max(0.0, min(1.0, score))
-
+    return {
+        cell.output_name: (
+            cell.value
+            if cell.status is DescriptorResultStatus.CALCULATED
+            else None
+        )
+        for cell in result.descriptors
+    }
 
 # ============================================================
 # FINGERPRINT SIMILARITIES
@@ -421,118 +273,30 @@ def _load_feature_input(tag: str, sampled: bool = False) -> pd.DataFrame:
     return compounds_df
 
 
-def _remove_legacy_feature_outputs(features_dir: str) -> None:
-    """Remove old reference-mixed feature outputs from earlier layouts."""
-    import glob
+def run(
+    tag: str,
+    sampled: bool = False,
+    save_pickle: bool = False,
+    profile=None,
+    *,
+    profile_file: str | None = None,
+    diagnostic: bool = False,
+) -> bool:
+    """Calculate and publish one explicitly selected intrinsic representation.
 
-    for pattern in ("features_*.csv", "features_*.pkl"):
-        for path in glob.glob(os.path.join(features_dir, pattern)):
-            if os.path.basename(path) not in ("features.csv", "features.pkl"):
-                os.remove(path)
-
-
-def run(tag: str, sampled: bool = False, save_pickle: bool = False) -> bool:
+    The first three positional arguments remain compatible. A profile or
+    profile_file is now required; strict execution is the default.
     """
-    Run intrinsic molecular feature engineering for a given tag.
+    from hddflyzer.chem.descriptor_workflow import run_descriptor_workflow
 
-    Reads from  : results/{tag}/registry/molecules.csv
-                  optionally results/{tag}/chemistry/tanimoto/samples/sampled_ids.csv
-    Writes to   : results/{tag}/features/full/features.csv
-                  optionally results/{tag}/features/full/features.pkl
-
-    Parameters
-    ----------
-    tag : str
-        Dataset tag.
-    sampled : bool
-        If True, calculate features only for IDs selected by
-        hddflyzer chem sample. Use this to reduce large datasets before
-        expensive descriptor calculations. For small datasets where the sample
-        contains all compounds, this produces the same molecule set as the
-        default full-registry mode.
-    save_pickle : bool
-        If True, also write a pandas pickle. Disabled by default to reduce
-        redundant storage; CSV is the canonical table.
-
-    Returns
-    -------
-    bool
-        True on success.
-    """
-    features_dir = get_features_path(tag)
-    os.makedirs(features_dir, exist_ok=True)
-
-    try:
-        compounds_df = _load_feature_input(tag, sampled=sampled)
-    except (FileNotFoundError, ValueError) as e:
-        print(f"[ERROR] {e}")
-        return False
-
-    print(f"[INFO] Tag: {tag}")
-    print(f"[INFO] Input: registry{' + sampled_ids' if sampled else ''}")
-
-    output_csv = os.path.join(features_dir, "features.csv")
-    output_pkl = os.path.join(features_dir, "features.pkl")
-    _remove_legacy_feature_outputs(features_dir)
-
-    smiles_col = find_smiles_column(compounds_df)
-    id_col = find_id_column(compounds_df)
-    print(f"[INFO] {len(compounds_df)} compounds | SMILES: '{smiles_col}' | ID: '{id_col}'")
-
-    # Process
-    all_features = []
-    print("Progress: ", end="", flush=True)
-
-    for idx, (_, row) in enumerate(compounds_df.iterrows()):
-        smiles = row[smiles_col]
-        features = {
-            "SMILES":     smiles,
-            "identifier": row[id_col],
-        }
-        desc = calculate_molecular_descriptors(smiles)
-        if desc:
-            features.update(desc)
-        all_features.append(features)
-
-        print("Y", end="", flush=True)
-        if (idx + 1) % 50 == 0:
-            print(f" {idx + 1}/{len(compounds_df)}")
-            if idx + 1 < len(compounds_df):
-                print("Progress: ", end="", flush=True)
-
-    if len(compounds_df) % 50 != 0:
-        print(f" {len(compounds_df)}/{len(compounds_df)}")
-
-    features_df = pd.DataFrame(all_features).fillna(0)
-    features_df.to_csv(output_csv, index=False)
-    if save_pickle:
-        features_df.to_pickle(output_pkl)
-    elif os.path.exists(output_pkl):
-        os.remove(output_pkl)
-
-    n_feat = len([c for c in features_df.columns if c not in ["SMILES", "identifier"]])
-    files = {"csv": os.path.basename(output_csv)}
-    if save_pickle:
-        files["pickle"] = os.path.basename(output_pkl)
-    metadata = {
-        "tag": tag,
-        "feature_scope": "intrinsic_molecular_descriptors",
-        "sampled": bool(sampled),
-        "n_compounds": int(len(features_df)),
-        "n_features": int(n_feat),
-        "files": files,
-    }
-    metadata_path = os.path.join(features_dir, "features_metadata.json")
-    with open(metadata_path, "w", encoding="utf-8") as f:
-        json.dump(metadata, f, ensure_ascii=False, indent=2)
-    update_manifest(tag, "chem.features", [output_csv, metadata_path, output_pkl if save_pickle else None], metadata)
-
-    print(f"\n[OK] {len(features_df)} compounds, {n_feat} features")
-    print(f"     CSV : {output_csv}")
-    if save_pickle:
-        print(f"     PKL : {output_pkl}")
-    return True
-
+    return run_descriptor_workflow(
+        tag,
+        profile=profile,
+        profile_file=profile_file,
+        sampled=sampled,
+        save_pickle=save_pickle,
+        diagnostic=diagnostic,
+    )
 
 def run_reference_features(
     tag: str,
@@ -657,13 +421,54 @@ def run_reference_features(
 # CLI
 # ============================================================
 
+def _parse_intrinsic_args(args):
+    """Parse the closed, noninteractive intrinsic-feature option set."""
+
+    options = {
+        "sampled": False,
+        "save_pickle": False,
+        "diagnostic": False,
+        "profile": None,
+        "profile_file": None,
+    }
+    switches = {
+        "--sampled": "sampled",
+        "--save-pkl": "save_pickle",
+        "--diagnostic": "diagnostic",
+    }
+    values = {"--profile": "profile", "--profile-file": "profile_file"}
+    index = 0
+    while index < len(args):
+        token = args[index]
+        if token in switches:
+            key = switches[token]
+            if options[key]:
+                raise ValueError(f"Duplicate intrinsic feature option: {token}")
+            options[key] = True
+            index += 1
+            continue
+        if token in values:
+            key = values[token]
+            if options[key] is not None:
+                raise ValueError(f"Duplicate intrinsic feature option: {token}")
+            if index + 1 >= len(args) or args[index + 1].startswith("--"):
+                raise ValueError(f"Option {token} requires a value")
+            options[key] = args[index + 1]
+            index += 2
+            continue
+        raise ValueError(f"Unknown intrinsic feature option: {token}")
+    if options["profile"] is not None and options["profile_file"] is not None:
+        raise ValueError("--profile and --profile-file are mutually exclusive")
+    return options
+
+
 def main():
     tag = sanitize_tag(sys.argv[1]) if len(sys.argv) > 1 else None
     if tag is None:
-        print("Usage: python -m hddflyzer.chem.feature_engineering <tag> [--sampled] [--save-pkl]")
+        print("Usage: python -m hddflyzer.chem.feature_engineering <tag> (--profile ID | --profile-file PATH) [--sampled] [--save-pkl] [--diagnostic]")
         print("       python -m hddflyzer.chem.feature_engineering reference <tag> [--reference NAME] [--sampled]")
         print("       python -m hddflyzer.chem.feature_engineering reference <tag> --list-references")
-        print("Example: python -m hddflyzer.chem.feature_engineering aocd")
+        print("Example: python -m hddflyzer.chem.feature_engineering aocd --profile-file profile.json")
         sys.exit(1)
 
     mode = "features"
@@ -678,8 +483,18 @@ def main():
     else:
         args = sys.argv[2:]
 
+    if mode == "features":
+        try:
+            options = _parse_intrinsic_args(args)
+        except ValueError as exc:
+            print(f"[ERROR] {exc}")
+            sys.exit(1)
+        ok = run(tag, **options)
+        if not ok:
+            sys.exit(1)
+        return
+
     sampled = "--sampled" in args
-    save_pickle = "--save-pkl" in args
     reference_name = None
     reference_smiles = None
     if "--list-references" in args or "list-references" in args:
@@ -695,41 +510,37 @@ def main():
                 reference_name = args[i + 1]
         elif tok == "--reference-smiles" and i + 1 < len(args):
             reference_smiles = args[i + 1]
-
-    if mode == "reference":
-        if reference_smiles and reference_name is None:
-            reference_name = USER_REFERENCE_TOKEN
-        elif reference_name is None:
-            reference_name = prompt_reference_name()
-            if reference_name is None:
-                print("[ERROR] No valid reference molecule selected.")
+    if reference_smiles and reference_name is None:
+        reference_name = USER_REFERENCE_TOKEN
+    elif reference_name is None:
+        reference_name = prompt_reference_name()
+        if reference_name is None:
+            print("[ERROR] No valid reference molecule selected.")
+            return
+        if reference_name == USER_REFERENCE_TOKEN:
+            reference_smiles = prompt_reference_smiles(reference_name)
+            if reference_smiles is None:
+                print("[ERROR] No SMILES provided for user reference.")
                 return
-            if reference_name == USER_REFERENCE_TOKEN:
-                reference_smiles = prompt_reference_smiles(reference_name)
-                if reference_smiles is None:
-                    print("[ERROR] No SMILES provided for user reference.")
-                    return
-        else:
-            resolved = resolve_reference_name(reference_name)
-            if resolved is None and reference_smiles is None:
-                reference_smiles = prompt_reference_smiles(reference_name)
-                if reference_smiles is None:
-                    print("[ERROR] No SMILES provided for custom reference.")
-                    return
-            reference_name = resolved or reference_name
-            if reference_name == USER_REFERENCE_TOKEN and reference_smiles is None:
-                reference_smiles = prompt_reference_smiles(reference_name)
-                if reference_smiles is None:
-                    print("[ERROR] No SMILES provided for user reference.")
-                    return
-        run_reference_features(
-            tag,
-            reference_name=reference_name,
-            reference_smiles=reference_smiles,
-            sampled=sampled,
-        )
     else:
-        run(tag, sampled=sampled, save_pickle=save_pickle)
+        resolved = resolve_reference_name(reference_name)
+        if resolved is None and reference_smiles is None:
+            reference_smiles = prompt_reference_smiles(reference_name)
+            if reference_smiles is None:
+                print("[ERROR] No SMILES provided for custom reference.")
+                return
+        reference_name = resolved or reference_name
+        if reference_name == USER_REFERENCE_TOKEN and reference_smiles is None:
+            reference_smiles = prompt_reference_smiles(reference_name)
+            if reference_smiles is None:
+                print("[ERROR] No SMILES provided for user reference.")
+                return
+    run_reference_features(
+        tag,
+        reference_name=reference_name,
+        reference_smiles=reference_smiles,
+        sampled=sampled,
+    )
 
 
 if __name__ == "__main__":

@@ -357,3 +357,21 @@ def test_one_descriptor_can_belong_to_multiple_profiles_without_duplication():
 
     assert rdkit_mw is physicochemical_mw
     assert rdkit_mw.provider == "rdkit"
+
+
+@pytest.mark.parametrize("name", [
+    "SMILES", "identifier", "ID", "Compound_ID", "molecule_id", "row_id",
+    "raw_smiles", "Canonical_SMILES", "valid_smiles", "mol_parse_status",
+    "source_file", "Source_Row", "Identifier", "smiles",
+])
+def test_r16_metadata_names_cannot_be_descriptor_outputs(name):
+    catalog = DescriptorCatalog([replace(_example_definition("example"), output_name=name)])
+    profile = make_custom_profile(["example"], status=ProfileStatus.EXECUTABLE)
+    with pytest.raises(OutputNameCollisionError, match="reserved output name"):
+        resolve_profile(profile, catalog)
+
+
+def test_r16_ordinary_output_name_stays_eligible():
+    catalog = DescriptorCatalog([_example_definition("example")])
+    profile = make_custom_profile(["example"], status=ProfileStatus.EXECUTABLE)
+    assert resolve_profile(profile, catalog, require_executable=True).descriptor_ids == ("example",)

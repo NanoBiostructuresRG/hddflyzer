@@ -24,6 +24,8 @@ Usage
 """
 
 import os
+from pathlib import Path
+from hddflyzer.io.readers import _validate_derived_path
 import sys
 import re
 import glob
@@ -273,6 +275,7 @@ def _find_pruning_file(tag: str) -> str:
             f"Run: python -m hddflyzer.dimred.umap pruning {tag}")
     path = os.path.join(base, "umap_pruning_coordinates.csv")
     if os.path.exists(path):
+        _validate_derived_path(Path(path))
         return path
     raise FileNotFoundError(f"Not found: {path}")
 
@@ -294,7 +297,7 @@ def plot_umap_pruning(tag: str,
     try:
         path = _find_pruning_file(tag)
         df   = pd.read_csv(path)
-    except FileNotFoundError as e:
+    except (OSError, ValueError) as e:
         print(f"[ERROR] {e}")
         return False
 

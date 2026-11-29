@@ -21,7 +21,13 @@ import hashlib
 import json
 
 from .catalog import DescriptorCatalog
-from .legacy import build_legacy_definitions, validate_rdkit_inventory_runtime
+from .legacy import (
+    DERIVED_DESCRIPTORS,
+    HDDF_CANDIDATES,
+    UNSUPPORTED_TOPOLOGICAL,
+    build_legacy_definitions,
+    validate_rdkit_inventory_runtime,
+)
 from .model import (
     AvailabilityStatus,
     DescriptorDefinition,
@@ -235,7 +241,9 @@ def _new_registry_definition(
         metadata_pending=tuple(metadata_pending),
         notes=note,
     )
-    return definition, family
+    from .facets import annotate_definition
+
+    return annotate_definition(definition, require_annotation=False), family
 
 
 def build_full_catalog_reconciliation(
@@ -355,6 +363,9 @@ def build_full_catalog_reconciliation(
             "Full-catalog mapping count does not match the unique live registry names"
         )
 
+    from .facets import validate_faceted_catalog
+
+    validate_faceted_catalog(catalog, require_complete=False)
     return FullCatalogReconciliation(
         inventory=inventory,
         catalog=catalog,
@@ -368,6 +379,43 @@ def build_full_catalog(inventory: RdkitInventory | None = None) -> DescriptorCat
     """Return the historical catalog expanded to the complete live registry."""
 
     return build_full_catalog_reconciliation(inventory).catalog
+
+
+def inspect_catalog(inventory: RdkitInventory | None = None) -> dict[str, object]:
+    """Return read-only catalog/facet inspection without invoking descriptors."""
+
+    from .facets import CHARACTERIZATION_REVISION, DESCRIPTOR_GROUPS
+
+    reconciliation = build_full_catalog_reconciliation(inventory)
+    return {
+        "characterization_revision": CHARACTERIZATION_REVISION,
+        "rdkit_version": reconciliation.inventory.rdkit_version,
+        "rdkit_inventory_sha256": reconciliation.inventory.fingerprint,
+        "catalog_definition_count": len(reconciliation.catalog),
+        "catalog_canonical_sha256": catalog_canonical_fingerprint(
+            reconciliation.catalog
+        ),
+        "groups": {
+            group_id: group.to_dict()
+            for group_id, group in DESCRIPTOR_GROUPS.items()
+        },
+        "descriptors": [
+            {
+                **definition.identity_payload(),
+                "metadata_pending": list(definition.metadata_pending),
+                "notes": definition.notes,
+                "historical_implementation_reference": definition.identifier in (
+                    DERIVED_DESCRIPTORS | HDDF_CANDIDATES | UNSUPPORTED_TOPOLOGICAL
+                ),
+                "facets": (
+                    definition.facets.to_dict()
+                    if definition.facets is not None
+                    else None
+                ),
+            }
+            for definition in reconciliation.catalog
+        ],
+    }
 
 
 def catalog_canonical_fingerprint(catalog: DescriptorCatalog) -> str:

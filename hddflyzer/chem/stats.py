@@ -24,6 +24,7 @@ import itertools
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -33,6 +34,7 @@ from scipy.stats import pearsonr, spearmanr
 from hddflyzer.config import (
     EXCLUDED_CATEGORIES,
     EXCLUDED_DESCRIPTORS,
+    get_dataset_path,
     get_path,
     load_descriptor_config,
 )
@@ -40,7 +42,7 @@ from hddflyzer.utils.descriptors import (
     get_zero_variance_descriptors,
     strength_label,
 )
-from hddflyzer.io import resolve_features_csv
+from hddflyzer.io.readers import _load_features_with_identity, _derived_provenance
 from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.io import update_manifest
 
@@ -183,6 +185,10 @@ def save_reports(
     if extra_summary:
         summary.update(extra_summary)
 
+    if "source_matrix" in meta:
+        summary.update(_derived_provenance(
+            Path(get_dataset_path(meta["tag"])), prefix, meta["source_matrix"],
+        ))
     summary_path = os.path.join(output_dir, f"{prefix}_correlation_metadata.json")
     with open(summary_path, "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
@@ -195,7 +201,8 @@ def save_reports(
             tag,
             f"chem.stats.{prefix}",
             [stats_path, summary_path],
-            {"prefix": prefix, "pairs_calculated": meta.get("pairs_calculated")},
+            {"prefix": prefix, "pairs_calculated": meta.get("pairs_calculated"),
+             "source_matrix": meta.get("source_matrix")},
         )
 
 
@@ -237,7 +244,7 @@ def run_base_stats(tag: str) -> bool:
     Writes : results/{tag}/features/correlations/base_correlation_stats.csv
              results/{tag}/features/correlations/base_correlation_metadata.json
     """
-    input_file = resolve_features_csv(tag)
+    df, matrix = _load_features_with_identity(tag)
     output_dir = get_path("base_correlation", tag)
 
     base_columns, base_names = load_descriptor_config(
@@ -245,7 +252,6 @@ def run_base_stats(tag: str) -> bool:
         excluded_descriptors=EXCLUDED_DESCRIPTORS,
     )
 
-    df = pd.read_csv(input_file)
     missing = [c for c in base_columns if c not in df.columns]
     if missing:
         print(f"[ERROR] Missing columns: {missing}")
@@ -275,6 +281,7 @@ def run_base_stats(tag: str) -> bool:
     meta["columns_original"] = base_columns
     meta["columns_excluded"] = list(set(base_columns) - set(valid_columns))
     meta["tag"] = tag
+    meta["source_matrix"] = matrix
 
     non_corr = find_weak_correlations(stats_df, valid_columns, base_names)
     save_reports(
@@ -301,10 +308,9 @@ def run_hddf_stats(tag: str) -> bool:
     Writes : results/{tag}/features/correlations/hddf_correlation_stats.csv
              results/{tag}/features/correlations/hddf_correlation_metadata.json
     """
-    input_file = resolve_features_csv(tag)
+    df, matrix = _load_features_with_identity(tag)
     output_dir = get_path("correlation", tag)
 
-    df = pd.read_csv(input_file)
     missing = [c for c in HDDF_COLUMNS if c not in df.columns]
     if missing:
         print(f"[ERROR] Missing HDDF columns: {missing}")
@@ -323,6 +329,7 @@ def run_hddf_stats(tag: str) -> bool:
         print("[ERROR] No valid HDDF correlations computed.")
         return False
     meta["tag"] = tag
+    meta["source_matrix"] = matrix
 
     save_reports(pearson, spearman, stats_df, meta, output_dir, "hddf", HDDF_NAMES)
     return True

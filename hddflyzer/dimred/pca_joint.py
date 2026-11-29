@@ -24,7 +24,7 @@ from sklearn.preprocessing import StandardScaler
 from hddflyzer.config import get_path
 from hddflyzer.io import update_manifest
 from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.utils.descriptors import get_zero_variance_descriptors
+from hddflyzer.utils.descriptors import categorize_descriptors, get_zero_variance_descriptors
 from hddflyzer.dimred.pca_utils import (
     coerce_numeric,
     intersect_columns,
@@ -62,9 +62,13 @@ def run_joint_pca(
     df_b = normalize_columns(df_b)
     cols_space = normalize_column_list(cols_space)
 
-    cols_a = [c for c in cols_space if c in df_a.columns]
-    cols_b = [c for c in cols_space if c in df_b.columns]
-    common = intersect_columns(cols_a, cols_b)
+    if len(set(cols_space)) != len(cols_space):
+        raise ValueError("Duplicate requested joint PCA columns")
+    missing = set(cols_space) - (set(df_a.columns) & set(df_b.columns))
+    if missing:
+        raise ValueError("Requested joint PCA columns absent from one or both matrices: "
+                         + ", ".join(sorted(missing)))
+    common = sorted(cols_space)
 
     if len(common) < 2:
         raise ValueError(
@@ -149,6 +153,24 @@ def save_joint_outputs(
     return [joint_path, a_path, b_path, meta_path]
 
 
+def _validated_pca_selection(df: pd.DataFrame, meta: Dict, tag: str) -> tuple[list[str], list[str]]:
+    """Check the historical selection against the current matrix schema.
+
+    This checks compatibility, not provenance of previously fitted PCA scores.
+    """
+    numeric = coerce_numeric(df)
+    zero_vars = get_zero_variance_descriptors(
+        numeric, exclude_columns=["SMILES", "identifier", "row_id"],
+    )
+    categories = categorize_descriptors(df.columns.tolist(), zero_vars, require_complete=True)
+    base = categories["all_base"]
+    hddf = categories["hddf"]
+    if (not isinstance(meta, dict) or meta.get("tag") != tag
+            or meta.get("base_valid") != base or meta.get("hddf_cols") != hddf):
+        raise ValueError(f"PCA metadata selection is incompatible with matrix {tag}; rerun PCA")
+    return base, hddf
+
+
 def run(tag_a: str, tag_b: str) -> bool:
     """
     Run joint PCA for two collections in BASE and HDDF spaces.
@@ -166,14 +188,14 @@ def run(tag_a: str, tag_b: str) -> bool:
         df_b = load_pca_features(tag_b)
         meta_a = _load_meta(tag_a)
         meta_b = _load_meta(tag_b)
-    except FileNotFoundError as e:
+        base_a, hddf_a = _validated_pca_selection(df_a, meta_a, tag_a)
+        base_b, hddf_b = _validated_pca_selection(df_b, meta_b, tag_b)
+        for space, cols_a, cols_b in [("BASE", base_a, base_b), ("HDDF", hddf_a, hddf_b)]:
+            if len(intersect_columns(cols_a, cols_b)) < 2:
+                raise ValueError(f"Fewer than 2 common columns in {space} space")
+    except (FileNotFoundError, ValueError) as e:
         print(f"[ERROR] {e}")
         return False
-
-    base_a = normalize_column_list(meta_a.get("base_valid", []))
-    base_b = normalize_column_list(meta_b.get("base_valid", []))
-    hddf_a = normalize_column_list(meta_a.get("hddf_cols", []))
-    hddf_b = normalize_column_list(meta_b.get("hddf_cols", []))
 
     success = True
     generated_files = []

@@ -88,9 +88,17 @@ MCS: List[str] = [
 def categorize_descriptors(
     df_columns: List[str],
     zero_vars: List[str] = None,
+    *,
+    require_complete: bool = False,
+    identity_columns: Tuple[str, ...] = ("SMILES", "identifier", "row_id", "ID", "id"),
 ) -> Dict[str, List[str]]:
     """
-    Categorize descriptors present in a DataFrame's columns.
+    Categorize columns using historical BASE/HDDF compatibility labels.
+
+    These labels do not define the expanded descriptor catalog. Unclassified
+    columns are reported before zero-variance filtering; consumers requiring
+    complete coverage must set require_complete=True. Identity columns are
+    excluded from this check, not assigned to descriptor categories.
 
     Filters each canonical category to only include columns that:
       - Are present in df_columns
@@ -108,10 +116,19 @@ def categorize_descriptors(
     dict with keys:
         'constitutional', 'topological', 'electronic', 'geometrical',
         'hybrid_base', 'hddf', 'all_base', 'all_included',
-        'excluded_zero_variance'
+        'excluded_zero_variance', 'unclassified'
     """
     z = set(zero_vars or [])
     cols = set(df_columns)
+    unclassified = list(dict.fromkeys(
+        c for c in df_columns if c not in ALL_BASE and c not in HDDF
+        and c not in identity_columns
+    ))
+    if require_complete and unclassified:
+        raise ValueError(
+            "Representation is incompatible with historical BASE/HDDF spaces; "
+            "unclassified descriptors: " + ", ".join(unclassified)
+        )
 
     def _filter(lst: List[str]) -> List[str]:
         return [c for c in lst if c in cols and c not in z]
@@ -136,6 +153,7 @@ def categorize_descriptors(
         "all_base":              all_base,
         "all_included":          all_included,
         "excluded_zero_variance": list(z),
+        "unclassified": unclassified,
     }
 
 

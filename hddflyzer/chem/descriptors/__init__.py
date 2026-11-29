@@ -4,7 +4,8 @@
 
 It separates raw provider discovery, curated descriptor definitions, catalog
 registration, profile selection, and the unified in-memory calculation engine.
-The engine is intentionally not integrated with legacy CSV/CLI workflows.
+Filesystem and CLI adapters delegate to this engine without adding calculation
+policy to the catalog layer.
 """
 
 from .catalog import (
@@ -32,6 +33,16 @@ from .full_catalog import (
     build_full_catalog_reconciliation,
     catalog_canonical_fingerprint,
     full_catalog_expansion_document,
+    inspect_catalog,
+)
+from .facets import (
+    CHARACTERIZATION_REVISION,
+    DESCRIPTOR_FACETS,
+    DESCRIPTOR_GROUPS,
+    DescriptorGroup,
+    GroupInterval,
+    group_selection_evidence,
+    validate_faceted_catalog,
 )
 from .engine import (
     BatchResult,
@@ -57,7 +68,9 @@ from .diagnostics import (
 )
 from .model import (
     AvailabilityStatus,
+    DependencyRelationship,
     DescriptorDefinition,
+    DescriptorFacets,
     Dimensionality,
     ImplementationStatus,
     ScientificStatus,
@@ -70,6 +83,7 @@ from .profiles import (
     DuplicateProfileDescriptorError,
     OutputNameCollisionError,
     ProfileDefinition,
+    ProfileConfigurationError,
     ProfileProvenance,
     ProfileProvenanceError,
     ProfileResolutionError,
@@ -79,6 +93,8 @@ from .profiles import (
     UnsupportedProfileError,
     build_complete_rdkit_profile,
     make_custom_profile,
+    load_profile_file,
+    inspect_profiles,
     materialize_parameters,
     resolve_profile,
 )
@@ -97,18 +113,24 @@ __all__ = [
     "AvailabilityStatus",
     "BUILTIN_PROFILES",
     "BatchResult",
+    "CHARACTERIZATION_REVISION",
     "COMPLETE_RDKIT_PROFILE_ID",
     "DescriptorCatalog",
     "DescriptorCatalogError",
     "DescriptorDefinition",
+    "DescriptorFacets",
     "DescriptorEngine",
     "DescriptorEngineError",
+    "DescriptorGroup",
     "DescriptorReason",
     "DescriptorRequest",
     "DescriptorResult",
     "DescriptorResultStatus",
     "DIAGNOSTIC_PANEL",
     "Dimensionality",
+    "DependencyRelationship",
+    "DESCRIPTOR_FACETS",
+    "DESCRIPTOR_GROUPS",
     "DuplicateDescriptorError",
     "DuplicateProfileDescriptorError",
     "DuplicateMoleculeIdentifierError",
@@ -118,6 +140,7 @@ __all__ = [
     "FullCatalogCollisionError",
     "FullCatalogError",
     "FullCatalogReconciliation",
+    "GroupInterval",
     "ImplementationStatus",
     "IncompatibleRdkitInventoryError",
     "LEGACY_DESCRIPTOR_IDS",
@@ -125,6 +148,7 @@ __all__ = [
     "MoleculeInput",
     "MoleculeResult",
     "ProfileDefinition",
+    "ProfileConfigurationError",
     "ProviderParameterEvidence",
     "ProfileProvenance",
     "ProfileProvenanceError",
@@ -158,7 +182,12 @@ __all__ = [
     "materialize_parameters",
     "full_catalog_expansion_document",
     "inspect_provider_parameter_evidence",
+    "inspect_catalog",
+    "inspect_profiles",
+    "load_profile_file",
     "reconcile_legacy_descriptors",
     "resolve_profile",
+    "group_selection_evidence",
+    "validate_faceted_catalog",
     "validate_rdkit_inventory_runtime",
 ]
