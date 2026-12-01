@@ -184,7 +184,7 @@ def load_feature_inputs(
         if has_validity
         else pd.Series([True] * len(registry), index=registry.index)
     )
-    reasons = Counter()
+    reasons: Counter[str] = Counter()
     if has_validity:
         status_column = (
             registry["mol_parse_status"]
@@ -247,7 +247,7 @@ def load_feature_inputs(
         raise DescriptorWorkflowError("The selected registry subset is empty")
 
     inputs = []
-    field_counts = Counter()
+    field_counts: Counter[str] = Counter()
     input_records = []
     for _, row in selected.iterrows():
         identifier = row["identifier"]
@@ -297,7 +297,10 @@ def _result_table(batch: BatchResult) -> pd.DataFrame:
     output_names = [item.definition.output_name for item in batch.resolved_profile.descriptors]
     rows = []
     for molecule in batch.molecules:
-        row = {"SMILES": molecule.raw_smiles, "identifier": molecule.identifier}
+        row: dict[str, object] = {
+            "SMILES": molecule.raw_smiles,
+            "identifier": molecule.identifier,
+        }
         row.update({
             output_name: (
                 cell.value
@@ -312,7 +315,7 @@ def _result_table(batch: BatchResult) -> pd.DataFrame:
 
 def _source_control_state() -> dict[str, object]:
     """Report a local source checkout, never an enclosing installation's Git HEAD."""
-    unknown = {"commit": None, "dirty": None}
+    unknown: dict[str, object] = {"commit": None, "dirty": None}
     try:
         module = Path(__file__).resolve()
         root = module.parents[2]
@@ -344,13 +347,19 @@ def _source_control_state() -> dict[str, object]:
 def _selection_provenance(batch: BatchResult) -> dict[str, object]:
     profile = batch.resolved_profile.definition
     groups = group_selection_evidence(batch.descriptor_ids)
+    has_partial_group = False
+    for group in groups.values():
+        assert isinstance(group, dict)
+        if not group["complete"]:
+            has_partial_group = True
+            break
     return {
         "characterization_revision": CHARACTERIZATION_REVISION,
         "selection_rationale": profile.selection_rationale or None,
         "group_selection": groups,
         "partial_group_rationale": (
             profile.selection_rationale
-            if any(not item["complete"] for item in groups.values())
+            if has_partial_group
             else None
         ),
         "resolver_warnings": list(batch.resolved_profile.warnings),
@@ -396,7 +405,7 @@ def _strict_charge_gate_passes(
     if len(set(probe_ids)) != len(probe_ids):
         return False
     probe_by_id = {probe.probe_id: probe for probe in probes}
-    molecule_links = {}
+    molecule_links: dict[int, str] = {}
 
     for item, (molecule_position, descriptor_position, molecule, cell) in zip(
         evidence, expected
@@ -858,6 +867,11 @@ def _run_resolved_descriptor_workflow(
     staged_dir = None
     try:
         inputs, registry_audit = load_feature_inputs(tag, sampled=sampled)
+        input_sha256 = registry_audit["canonical_sha256"]
+        if not isinstance(input_sha256, str):
+            raise DescriptorWorkflowError(
+                "Registry audit canonical SHA-256 must be a string"
+            )
         batch = DescriptorEngine(catalog).calculate_batch(
             inputs,
             definition,
@@ -899,7 +913,7 @@ def _run_resolved_descriptor_workflow(
                 staged_dir,
                 batch,
                 "diagnostic",
-                registry_audit["canonical_sha256"],
+                input_sha256,
             )
             print(f"[OK] Diagnostic evidence recorded: {target}")
             print(f"     Complete cells: {complete}; status counts: {batch.status_counts}")
@@ -910,7 +924,7 @@ def _run_resolved_descriptor_workflow(
                 staged_dir,
                 batch,
                 "failed",
-                registry_audit["canonical_sha256"],
+                input_sha256,
             )
             _mark_noncurrent_strict_attempt(
                 features_dir,
@@ -927,7 +941,7 @@ def _run_resolved_descriptor_workflow(
                 staged_dir,
                 batch,
                 "failed",
-                registry_audit["canonical_sha256"],
+                input_sha256,
             )
             _mark_noncurrent_strict_attempt(
                 features_dir,
@@ -948,7 +962,7 @@ def _run_resolved_descriptor_workflow(
         files["attempt_status"] = status_path
         _validate_staged_feature_files(
             staged_dir, metadata, engine_sha256=batch.canonical_sha256,
-            input_sha256=registry_audit["canonical_sha256"], save_pickle=save_pickle,
+            input_sha256=input_sha256, save_pickle=save_pickle,
         )
         _publish_normal(
             tag,
