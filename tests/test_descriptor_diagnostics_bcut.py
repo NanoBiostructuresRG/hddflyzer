@@ -453,6 +453,58 @@ def test_provider_accreditation_rejects_callable_object_without_probe(monkeypatc
     assert evaluation.shared_probe_id is None
 
 
+@pytest.mark.parametrize(
+    "documented_overload",
+    (
+        "BCUT2D( (rdkit.Chem.rdchem.Mol)mol) -> list",
+        "BCUT2D( (Mol)mol) -> list",
+    ),
+)
+def test_provider_accreditation_accepts_supported_vector_overloads(
+    monkeypatch, documented_overload
+):
+    owner = Descriptors.BCUT2D_MWHI.__closure__[0].cell_contents
+    original_bcut = diagnostics.rdMolDescriptors.BCUT2D
+
+    def documented_bcut(molecule):
+        return original_bcut(molecule)
+
+    documented_bcut.__doc__ = documented_overload
+    monkeypatch.setattr(owner, "func", documented_bcut)
+    monkeypatch.setattr(diagnostics.rdMolDescriptors, "BCUT2D", documented_bcut)
+
+    registry, failure = diagnostics._verify_bcut_provider()
+
+    assert failure is None
+    assert registry is not None
+
+
+@pytest.mark.parametrize(
+    "documented_overload",
+    (
+        "BCUT2D( (object)mol) -> list",
+        "BCUT2D( (Mol)mol, (int)index) -> float",
+    ),
+)
+def test_provider_accreditation_rejects_unsupported_vector_overloads(
+    monkeypatch, documented_overload
+):
+    owner = Descriptors.BCUT2D_MWHI.__closure__[0].cell_contents
+    original_bcut = diagnostics.rdMolDescriptors.BCUT2D
+
+    def documented_bcut(molecule):
+        return original_bcut(molecule)
+
+    documented_bcut.__doc__ = documented_overload
+    monkeypatch.setattr(owner, "func", documented_bcut)
+    monkeypatch.setattr(diagnostics.rdMolDescriptors, "BCUT2D", documented_bcut)
+
+    registry, failure = diagnostics._verify_bcut_provider()
+
+    assert registry is None
+    assert failure == "Documented default BCUT2D vector overload is unverified"
+
+
 def test_member_accreditation_rejects_override_and_substituted_callable():
     wrapper = Descriptors.BCUT2D_MWHI
     definition = SimpleNamespace(

@@ -910,7 +910,11 @@ def _verify_bcut_provider() -> tuple[dict[str, object] | None, str | None]:
         return None, "call_desc math binding differs"
 
     vector_doc = rdMolDescriptors.BCUT2D.__doc__ or ""
-    if "BCUT2D( (rdkit.Chem.rdchem.Mol)mol) -> list" not in vector_doc:
+    accredited_vector_overloads = (
+        "BCUT2D( (rdkit.Chem.rdchem.Mol)mol) -> list",
+        "BCUT2D( (Mol)mol) -> list",
+    )
+    if not any(overload in vector_doc for overload in accredited_vector_overloads):
         return None, "Documented default BCUT2D vector overload is unverified"
     charge_doc = rdPartialCharges.ComputeGasteigerCharges.__doc__ or ""
     if "nIter=12" not in charge_doc or "throwOnParamFailure=False" not in charge_doc:
