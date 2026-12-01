@@ -2,24 +2,24 @@
 
 """Increment 02 regression tests for complete RDKit catalog registration."""
 
-from dataclasses import replace
 import hashlib
 import json
+from dataclasses import replace
 
 import pytest
 from rdkit.Chem import Descriptors
 
 from hddflyzer.chem.descriptors import (
-    AvailabilityStatus,
     BUILTIN_PROFILES,
     COMPLETE_RDKIT_PROFILE_ID,
+    LEGACY_DESCRIPTOR_IDS,
+    AvailabilityStatus,
     DescriptorCatalog,
     FullCatalogCollisionError,
     ImplementationStatus,
     IncompatibleRdkitInventoryError,
-    LEGACY_DESCRIPTOR_IDS,
-    ProfileStatus,
     ProfileProvenanceError,
+    ProfileStatus,
     ProfileType,
     ScientificStatus,
     SupportStatus,

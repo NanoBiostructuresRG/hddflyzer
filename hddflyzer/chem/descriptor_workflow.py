@@ -9,20 +9,20 @@ artifacts; it contains no descriptor dispatch or alternate calculation loop.
 
 from __future__ import annotations
 
-from collections import Counter
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from typing import Iterable
+from collections import Counter
+from pathlib import Path
 from uuid import uuid4
 
 import pandas as pd
 
+from hddflyzer.chem.descriptors.profiles import _load_profile_file_with_sha256
 from hddflyzer.config import get_dataset_path, get_features_path, get_path
 from hddflyzer.data.registry import ensure_registry, resolve_registry_csv
 from hddflyzer.io import update_manifest
@@ -39,8 +39,6 @@ from .descriptors import (
     ExecutionMode,
     MoleculeInput,
     ProfileDefinition,
-    ProfileStatus,
-    ProfileType,
     build_complete_rdkit_profile,
     build_full_catalog,
     group_selection_evidence,
@@ -48,9 +46,6 @@ from .descriptors import (
     inspect_profiles,
     resolve_profile,
 )
-
-from hddflyzer.chem.descriptors.profiles import _load_profile_file_with_sha256
-
 
 WORKFLOW_SCHEMA_VERSION = "1.0"
 RESULTS_FILENAME = "descriptor_results.json"

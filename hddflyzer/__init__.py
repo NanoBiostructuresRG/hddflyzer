@@ -20,6 +20,6 @@ utils     : Shared utilities (I/O, colors, descriptors)
 config    : Static configuration (descriptor definitions)
 """
 
-from hddflyzer.version import __version__
+from hddflyzer.version import __version__ as __version__
 
 __author__ = "Flavio F. Contreras-Torres"

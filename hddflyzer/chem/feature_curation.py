@@ -5,7 +5,6 @@
 import json
 import os
 import sys
-from typing import Dict, List, Tuple
 
 import pandas as pd
 
@@ -43,12 +42,12 @@ ATOM_COUNT_COLUMNS = [
 ]
 
 
-def _remove_columns(df: pd.DataFrame, columns: List[str]) -> Tuple[pd.DataFrame, List[str]]:
+def _remove_columns(df: pd.DataFrame, columns: list[str]) -> tuple[pd.DataFrame, list[str]]:
     present = [c for c in columns if c in df.columns and c not in ID_COLUMNS]
     return df.drop(columns=present), present
 
 
-def _zero_variance_columns(df: pd.DataFrame) -> List[str]:
+def _zero_variance_columns(df: pd.DataFrame) -> list[str]:
     numeric = df.select_dtypes(include="number")
     return [
         col for col in numeric.columns
@@ -56,7 +55,7 @@ def _zero_variance_columns(df: pd.DataFrame) -> List[str]:
     ]
 
 
-def _atom_counts(smiles: object) -> Dict[str, int]:
+def _atom_counts(smiles: object) -> dict[str, int]:
     counts = {col: 0 for col in ATOM_COUNT_COLUMNS}
     if not _RDKIT_AVAILABLE:
         return counts
@@ -74,7 +73,7 @@ def _atom_counts(smiles: object) -> Dict[str, int]:
     return counts
 
 
-def add_atom_counts(df: pd.DataFrame) -> Tuple[pd.DataFrame, List[str]]:
+def add_atom_counts(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     """Add simple atom-count descriptors when SMILES are available."""
     if "SMILES" not in df.columns:
         return df, []
@@ -92,11 +91,11 @@ def curate_features(
     drop_high_order_connectivity: bool = True,
     drop_zero_variance: bool = True,
     add_atoms: bool = True,
-) -> Tuple[pd.DataFrame, Dict]:
+) -> tuple[pd.DataFrame, dict]:
     """Return an ML-ready feature table and curation metadata."""
     curated = df.copy()
     removed = {}
-    added: List[str] = []
+    added: list[str] = []
 
     if add_atoms:
         curated, added = add_atom_counts(curated)
@@ -117,12 +116,12 @@ def curate_features(
 
     metadata = {
         "input_shape": {
-            "rows": int(len(df)),
-            "columns": int(len(df.columns)),
+            "rows": len(df),
+            "columns": len(df.columns),
         },
         "output_shape": {
-            "rows": int(len(curated)),
-            "columns": int(len(curated.columns)),
+            "rows": len(curated),
+            "columns": len(curated.columns),
         },
         "added_features": added,
         "removed_features": removed,

@@ -16,26 +16,27 @@ Usage
     python -m hddflyzer.viz.similarity fingerprints <tag>
 """
 
-import os
-import sys
-import re
-import time
 import glob
+import os
+import re
+import sys
+import time
+
+import matplotlib
 import numpy as np
 import pandas as pd
-import matplotlib
 
 matplotlib.use("Agg")
+
 
 import matplotlib.pyplot as plt
 import seaborn as sns
 from matplotlib.ticker import MaxNLocator
-from typing import Optional
 
 from hddflyzer.config import get_path
+from hddflyzer.io import load_tanimoto
 from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.viz.colors import TAG_COLORS
-from hddflyzer.io import load_tanimoto
 
 # ============================================================
 # CONFIG
@@ -78,7 +79,7 @@ def _similarity_figures_dir(tag: str) -> str:
 
 
 def _order_by_clustering(mat: np.ndarray, threshold: float):
-    from scipy.cluster.hierarchy import linkage, fcluster
+    from scipy.cluster.hierarchy import fcluster, linkage
     from scipy.spatial.distance import squareform
 
     dist      = np.asarray(1.0 - mat, dtype=np.float32)
@@ -131,7 +132,7 @@ def _plot_histogram(vals: np.ndarray, out_path: str, tag: str) -> None:
     for sp in axs[0].spines.values():
         sp.set_color("black"); sp.set_linewidth(2.0)
 
-    bp_props = dict(facecolor="lightgray", edgecolor="black", linewidth=1.0)
+    bp_props = {"facecolor": "lightgray", "edgecolor": "black", "linewidth": 1.0}
     axs[1].boxplot(vals, vert=False, widths=0.7, showfliers=False,
                    patch_artist=True,
                    boxprops=bp_props,
@@ -169,7 +170,7 @@ def plot_tanimoto(tag: str) -> bool:
                tanimoto_histogram.png
     """
     try:
-        base, mat, ids = _load_tanimoto_inputs(tag)
+        base, mat, _ids = _load_tanimoto_inputs(tag)
     except FileNotFoundError as e:
         print(f"[ERROR] {e}")
         return False
@@ -224,7 +225,7 @@ def plot_fingerprints(tag: str) -> bool:
         df = df.rename(columns={"rdkit_tanimoto": "rdk_tanimoto"})
     present = [c for c in FINGERPRINT_COLS if c in df.columns]
     if not present:
-        print(f"[ERROR] No fingerprint columns found in dataset.")
+        print("[ERROR] No fingerprint columns found in dataset.")
         return False
 
     long_parts = [
@@ -243,7 +244,7 @@ def plot_fingerprints(tag: str) -> bool:
 
     sns.set_style("whitegrid")
     sns.set_context("talk")
-    fig, ax = plt.subplots(figsize=(10, 6))
+    _fig, ax = plt.subplots(figsize=(10, 6))
 
     palette_color = TAG_COLORS.get(tag.lower(), sns.color_palette("Set2")[0])
 

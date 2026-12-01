@@ -17,10 +17,12 @@ from hddflyzer.dimred.tsne import (
     TSNE_N_ITER_WITHOUT_PROGRESS,
     TSNE_RANDOM_STATE,
     _add_tsne_outlier_columns,
-    _library_versions as _tsne_library_versions,
     _safe_perplexity,
     _tsne_interpretation,
     _tsne_parameters,
+)
+from hddflyzer.dimred.tsne import (
+    _library_versions as _tsne_library_versions,
 )
 
 

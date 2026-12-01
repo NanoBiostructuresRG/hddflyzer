@@ -18,16 +18,16 @@ Usage
     python -m hddflyzer.chem.tanimoto_sampling <tag> k_per_stratum=300
 """
 
+import json
 import os
 import sys
-import json
+
 import numpy as np
 import pandas as pd
-from typing import Tuple
 
 from hddflyzer.config import get_path
-from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.io import load_tanimoto, update_manifest
+from hddflyzer.utils.naming import sanitize_tag
 
 # ============================================================
 # DEFAULT CONFIG
@@ -88,7 +88,7 @@ def stratify(
     max_sim: np.ndarray,
     unique_thr: float,
     analogue_thr: float,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Split compound indices into unique / intermediate / analogue."""
     unique       = np.where(max_sim < unique_thr)[0]
     intermediate = np.where((max_sim >= unique_thr) & (max_sim < analogue_thr))[0]
@@ -116,7 +116,7 @@ def sample_from_matrix(
     analogue_thr: float,
     k_per_stratum: int,
     seed: int,
-) -> Tuple[pd.DataFrame, dict]:
+) -> tuple[pd.DataFrame, dict]:
     """Sample IDs from a Tanimoto matrix and return sampled rows plus metadata."""
     ids = np.asarray(ids, dtype=str)
     n = mat.shape[0]

@@ -39,8 +39,8 @@ def _historical_fixture():
 
 @pytest.mark.parametrize("defect", ["unclassified", "missing", "duplicate", "wrong_space", "wrong_tag", "omitted"])
 def test_r14_joint_pca_rejects_incompatible_schema_before_writing(tmp_path, monkeypatch, defect):
-    from hddflyzer.dimred import pca_joint
     from hddflyzer.config import settings
+    from hddflyzer.dimred import pca_joint
     root = tmp_path / "results"
     monkeypatch.setattr(settings, "RESULTS_DIR", str(root))
     a, b = _historical_fixture(), _historical_fixture()
@@ -74,8 +74,8 @@ def test_r14_joint_pca_explicit_requested_column_cannot_disappear():
 
 
 def test_r14_joint_pca_historical_selection_allows_documented_zero_variance(tmp_path, monkeypatch):
-    from hddflyzer.dimred import pca_joint
     from hddflyzer.config import settings
+    from hddflyzer.dimred import pca_joint
     root = tmp_path / "results"
     monkeypatch.setattr(settings, "RESULTS_DIR", str(root))
     a, b = _historical_fixture(), _historical_fixture()
@@ -90,6 +90,7 @@ def test_r14_joint_pca_historical_selection_allows_documented_zero_variance(tmp_
     assert pca_joint.run("a", "b")
     import json
     from pathlib import Path
+
     from hddflyzer.config import get_path
     meta = json.loads(Path(get_path("pca_joint", "a_vs_b", "BASE", "joint_pca_metadata.json")).read_text())
     assert meta["used_columns"] == ["mw", "tpsa"]

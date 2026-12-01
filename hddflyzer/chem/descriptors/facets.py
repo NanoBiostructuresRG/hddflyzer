@@ -10,13 +10,12 @@ catalog and never changes availability, support, validation or approval.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
-from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Iterable, TypedDict
+from typing import TypedDict
 
 from .model import DependencyRelationship, DescriptorDefinition, DescriptorFacets
-
 
 CHARACTERIZATION_REVISION = "03.2-REV2"
 

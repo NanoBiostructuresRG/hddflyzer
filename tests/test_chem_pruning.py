@@ -5,8 +5,8 @@
 import pandas as pd
 
 from hddflyzer.chem.pruning import (
-    build_redundant_pairs,
     build_redundancy_graph,
+    build_redundant_pairs,
     choose_representative,
     find_connected_components,
     prune_from_correlation_stats,

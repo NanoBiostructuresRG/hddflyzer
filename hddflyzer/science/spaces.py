@@ -18,7 +18,6 @@ from hddflyzer.results import (
 )
 from hddflyzer.utils.columns import MOLECULAR_METADATA_COLUMNS
 
-
 IDENTITY_COLUMNS = MOLECULAR_METADATA_COLUMNS
 
 MOLECULE_ID_COLUMNS = (

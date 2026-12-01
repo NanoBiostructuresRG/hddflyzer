@@ -4,9 +4,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Callable, Optional
 
 
 class AvailabilityStatus(str, Enum):
@@ -171,13 +171,13 @@ class DescriptorDefinition:
     identifier: str
     output_name: str
     provider: str
-    calculator: Optional[DescriptorCallable]
+    calculator: DescriptorCallable | None
     family: str
-    definition: Optional[str]
-    source: Optional[str]
-    unit_or_convention: Optional[str]
+    definition: str | None
+    source: str | None
+    unit_or_convention: str | None
     dimensionality: Dimensionality
-    provider_version: Optional[str] = None
+    provider_version: str | None = None
     definition_version: str = "1"
     requirements: tuple[str, ...] = ()
     parameter_names: tuple[str, ...] = ()
@@ -186,9 +186,9 @@ class DescriptorDefinition:
     implementation_status: ImplementationStatus = ImplementationStatus.NOT_VALIDATED
     scientific_status: ScientificStatus = ScientificStatus.NOT_REVIEWED
     aliases: tuple[str, ...] = ()
-    implementation_reference: Optional[str] = None
+    implementation_reference: str | None = None
     metadata_pending: tuple[str, ...] = ()
-    notes: Optional[str] = None
+    notes: str | None = None
     facets: DescriptorFacets | None = None
 
     def __post_init__(self) -> None:

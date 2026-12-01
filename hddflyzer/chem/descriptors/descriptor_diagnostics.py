@@ -10,10 +10,10 @@ import json
 import math
 import platform
 import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
 from types import FunctionType
-from typing import Callable, Iterable
 
 from rdkit import Chem, rdBase
 from rdkit.Chem import Descriptors, rdMolDescriptors, rdPartialCharges
@@ -1342,14 +1342,20 @@ _FINDING_STATUSES = {
     EvidenceStatus.UNRESOLVED,
 }
 _REPORT_LIMITATIONS = (
-    "Coverage is restricted to the registered D06-CHG-01 and D06-BCUT-01 rules; "
-    "uncovered descriptors receive no inferred diagnostic conclusion.",
+    (
+        "Coverage is restricted to the registered D06-CHG-01 and D06-BCUT-01 rules; "
+        "uncovered descriptors receive no inferred diagnostic conclusion."
+    ),
     "Calculated cells and not_triggered rule evaluations do not establish scientific approval.",
     "Expected source SHA-256 values are provenance references and do not prove binary identity.",
-    "Diagnostic evidence is limited to the literal inputs, resolved profile, catalog, provider "
-    "versions, and execution configuration recorded in this report.",
-    "Empty input or zero findings does not establish the absence of anomalies outside recorded "
-    "rule coverage.",
+    (
+        "Diagnostic evidence is limited to the literal inputs, resolved profile, catalog, provider "
+        "versions, and execution configuration recorded in this report."
+    ),
+    (
+        "Empty input or zero findings does not establish the absence of anomalies outside recorded "
+        "rule coverage."
+    ),
 )
 
 

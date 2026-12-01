@@ -2,9 +2,9 @@
 
 """Integrity tests for the consolidated descriptor regression fixture."""
 
-from copy import deepcopy
 import hashlib
 import json
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -17,7 +17,6 @@ from tests.descriptor_regression import (
     load_reference_documents,
     reconstruct_reference_documents,
 )
-
 
 FIXTURE_SHA256 = "6341b6f94349beedf9219631273b696bb4df3b36fe7a2061ac72c7184e07ab9a"
 

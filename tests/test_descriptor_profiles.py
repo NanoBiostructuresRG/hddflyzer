@@ -7,9 +7,9 @@ from dataclasses import replace
 import pytest
 
 from hddflyzer.chem.descriptors import (
+    BUILTIN_PROFILES,
     AmbiguousDescriptorError,
     AvailabilityStatus,
-    BUILTIN_PROFILES,
     DescriptorCatalog,
     DescriptorDefinition,
     DescriptorRequest,

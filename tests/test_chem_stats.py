@@ -40,7 +40,7 @@ class TestCalculateCorrelations:
 
     def test_returns_correct_shapes(self):
         df = self._make_df()
-        pc, sc, stats, meta = calculate_correlations(
+        pc, sc, stats, _meta = calculate_correlations(
             df, HDDF_COLUMNS, HDDF_NAMES)
         assert pc.shape  == (5, 5)
         assert sc.shape  == (5, 5)

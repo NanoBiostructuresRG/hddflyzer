@@ -10,23 +10,23 @@ Usage
     python -m hddflyzer.viz.npclassifier_plots <tag>
 """
 
-import os
-import sys
 import glob
+import os
 import shutil
+import sys
+
+import matplotlib
 import numpy as np
 import pandas as pd
-import matplotlib
 
 matplotlib.use("Agg")
 
+
 import matplotlib.pyplot as plt
-from typing import List, Tuple, Optional
 
 from hddflyzer.config import get_path
 from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.viz.colors import anabook_palette_8
-
 
 # ============================================================
 # DATA LOADING
@@ -83,8 +83,8 @@ def _pie_chart(counts: pd.Series,
         ax.annotate("",
                     xy=(0.95 * np.cos(angle_rad), 0.95 * np.sin(angle_rad)),
                     xytext=(x, y),
-                    arrowprops=dict(arrowstyle="-", color="gray",
-                                    lw=0.8, alpha=0.6))
+                    arrowprops={"arrowstyle": "-", "color": "gray",
+                                "lw": 0.8, "alpha": 0.6})
 
     legend_labels = [f"{n} ({c})" for n, c in zip(counts.index, counts.values)]
     ax.legend(wedges, legend_labels,
@@ -197,7 +197,7 @@ def _plot_registry():
     }
 
 
-def _resolve_plot_selection(selection: Optional[str] = None) -> List[str]:
+def _resolve_plot_selection(selection: str | None = None) -> list[str]:
     """Resolve CLI/user plot selection to canonical plot keys."""
     options = list(_plot_registry())
     if selection is None or not str(selection).strip():
@@ -225,7 +225,7 @@ def _resolve_plot_selection(selection: Optional[str] = None) -> List[str]:
     raise ValueError(f"Unknown plot option: {selection}")
 
 
-def _prompt_plot_selection() -> List[str]:
+def _prompt_plot_selection() -> list[str]:
     """Ask user which NPClassifier plot(s) to generate."""
     print("Available NPClassifier plots:")
     print("  1. pathway")
@@ -263,7 +263,7 @@ def _remove_legacy_plot_dir(tag: str) -> None:
 # PIPELINE
 # ============================================================
 
-def run(tag: str, selection: Optional[str] = None) -> bool:
+def run(tag: str, selection: str | None = None) -> bool:
     """
     Generate selected NPClassifier plots for a tag.
 
@@ -293,7 +293,7 @@ def run(tag: str, selection: Optional[str] = None) -> bool:
         return False
 
     registry = _plot_registry()
-    figures: List[Tuple[plt.Figure, str]] = [
+    figures: list[tuple[plt.Figure, str]] = [
         (registry[key][1](df, tag), registry[key][0])
         for key in selected
     ]

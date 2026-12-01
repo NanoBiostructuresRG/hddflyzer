@@ -2,13 +2,12 @@
 
 """Explicit pipeline runner for HDDFlyzer real-data workflows."""
 
-from collections.abc import Set
+from collections.abc import Iterable
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
-from typing import Iterable, List, Optional
-
-from hddflyzer.utils.naming import sanitize_tag
 
 from hddflyzer.results import WorkflowRun, load_workflow_run
+from hddflyzer.utils.naming import sanitize_tag
 
 from .contracts import PipelineContext, StageResult
 from .stages import default_stages
@@ -47,14 +46,14 @@ class WorkflowExecution:
 
 def run_pipeline(
     tag: str,
-    stage_names: Optional[Iterable[str]] = None,
+    stage_names: Iterable[str] | None = None,
     include_sample: bool = True,
     include_dimred: bool = True,
     save_pickle: bool = False,
     continue_on_error: bool = False,
     profile=None,
     profile_file: str | None = None,
-) -> List[StageResult]:
+) -> list[StageResult]:
     """Run an ordered HDDFlyzer pipeline for a dataset tag.
 
     Parameters
@@ -101,7 +100,7 @@ def run_pipeline(
         include_dimred=include_dimred,
     )
     if stage_names is not None:
-        if isinstance(stage_names, (str, bytes, Set)):
+        if isinstance(stage_names, (str, bytes, AbstractSet)):
             raise ValueError("Explicit pipeline stages must be an ordered iterable of names")
         requested = list(stage_names)
         if not requested:
@@ -269,7 +268,9 @@ def _validate_stage_compatibility(
             require_columns(stage, HDDF_COLUMNS)
         elif stage == "chem.stats.base":
             from hddflyzer.config import (
-                EXCLUDED_CATEGORIES, EXCLUDED_DESCRIPTORS, load_descriptor_config,
+                EXCLUDED_CATEGORIES,
+                EXCLUDED_DESCRIPTORS,
+                load_descriptor_config,
             )
 
             required, _ = load_descriptor_config(
@@ -302,7 +303,7 @@ def _validate_stage_compatibility(
 
 def run_workflow(
     tag: str,
-    stage_names: Optional[Iterable[str]] = None,
+    stage_names: Iterable[str] | None = None,
     include_sample: bool = True,
     include_dimred: bool = True,
     save_pickle: bool = False,
@@ -363,7 +364,7 @@ def run_workflow(
 
 def execute_workflow(
     tag: str,
-    stage_names: Optional[Iterable[str]] = None,
+    stage_names: Iterable[str] | None = None,
     include_sample: bool = True,
     include_dimred: bool = True,
     save_pickle: bool = False,

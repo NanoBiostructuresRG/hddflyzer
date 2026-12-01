@@ -2,8 +2,8 @@
 
 """Concrete pipeline stages wrapping HDDFlyzer domain operations."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from .contracts import PipelineContext, StageResult
 

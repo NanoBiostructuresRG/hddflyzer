@@ -4,14 +4,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
-from enum import Enum
 import hashlib
 import json
 import math
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
-from typing import Iterable
 
 from hddflyzer.utils.columns import MOLECULAR_METADATA_COLUMNS
 
@@ -180,7 +179,7 @@ class DescriptorRequest:
         reference: str,
         parameters: Mapping[str, object] | None = None,
         rationale: str = "",
-    ) -> "DescriptorRequest":
+    ) -> DescriptorRequest:
         return cls(
             reference=reference,
             parameters=tuple(parameters.items()) if parameters is not None else (),

@@ -7,7 +7,8 @@ import os
 
 import pytest
 
-import hddflyzer.cli as cli
+from hddflyzer import cli
+from hddflyzer.chem.descriptors import ProfileStatus, make_custom_profile
 from hddflyzer.config import get_dataset_path, settings
 from hddflyzer.io import update_manifest
 from hddflyzer.pipeline.contracts import PipelineContext, StageResult
@@ -19,7 +20,6 @@ from hddflyzer.pipeline.orchestrator import (
 )
 from hddflyzer.pipeline.stages import FunctionStage, default_stages
 from hddflyzer.results import WorkflowRun
-from hddflyzer.chem.descriptors import ProfileStatus, make_custom_profile
 
 
 def _workflow_run():
@@ -764,9 +764,9 @@ def test_consumer_column_contract_rejects_insufficient_schema(stage, columns, ma
 
 
 def test_consumer_column_contract_accepts_sufficient_historical_schema():
-    from hddflyzer.pipeline.orchestrator import _validate_stage_compatibility
-    from hddflyzer.config import load_descriptor_config
     from hddflyzer.chem.stats import HDDF_COLUMNS
+    from hddflyzer.config import load_descriptor_config
+    from hddflyzer.pipeline.orchestrator import _validate_stage_compatibility
 
     base, _ = load_descriptor_config()
     _validate_stage_compatibility(

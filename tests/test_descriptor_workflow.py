@@ -3,16 +3,16 @@
 """End-to-end tests for explicit intrinsic descriptor workflow integration."""
 
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import pandas as pd
 import pytest
 from rdkit import rdBase
 
-from hddflyzer.chem import feature_engineering
+from hddflyzer import cli
 from hddflyzer.chem import descriptor_workflow as workflow
-import hddflyzer.cli as cli
+from hddflyzer.chem import feature_engineering
 from hddflyzer.chem.descriptor_workflow import (
     ATTEMPT_STATUS_FILENAME,
     RESULTS_FILENAME,
@@ -599,9 +599,9 @@ def _synthetic_charge_batch(
 
 def _synthetic_strict_charge_gate_collector(kind):
     from hddflyzer.chem.descriptors.descriptor_diagnostics import (
+        PARTIAL_CHARGE_RULE,
         CellEvidence,
         EvidenceStatus,
-        PARTIAL_CHARGE_RULE,
         ProbeObservation,
         ProbeObservationKind,
         ReplayValue,
@@ -897,8 +897,13 @@ def test_strict_charge_gate_skips_no_charge_and_diagnostic_paths(
 
 def _coherent_strict_charge_evidence(batch, inputs, context_hash, batch_hash):
     from hddflyzer.chem.descriptors.descriptor_diagnostics import (
-        CellEvidence, EvidenceStatus, ProbeObservation, ProbeObservationKind,
-        ReplayValue, RuleEvaluation, SharedChargeProbe,
+        CellEvidence,
+        EvidenceStatus,
+        ProbeObservation,
+        ProbeObservationKind,
+        ReplayValue,
+        RuleEvaluation,
+        SharedChargeProbe,
     )
 
     evidence, probes = [], []
@@ -935,6 +940,7 @@ def test_strict_charge_gate_rejects_contradictory_atomic_observations(
     workflow_root, monkeypatch, route,
 ):
     from dataclasses import replace
+
     import hddflyzer.chem.descriptors.descriptor_diagnostics as diagnostics
 
     _write_registry(rows=[("A", "CCO"), ("B", "CCO")])
@@ -1385,7 +1391,7 @@ def test_preflight_rejection_and_diagnostic_leave_current_marker(current_matrix)
 def test_normal_matrix_stays_noncurrent_until_manifest_finishes(
     current_matrix, monkeypatch,
 ):
-    base, _ = current_matrix
+    _base, _ = current_matrix
     real_update_manifest = workflow.update_manifest
     seen = []
 
@@ -1411,8 +1417,12 @@ def test_segregated_attempts_stay_outside_manifest_and_descriptor_spaces(
     workflow_root, attempt
 ):
     from hddflyzer.results import (
-        KIND_DESCRIPTOR_TABLE, KIND_UNKNOWN, ResultArtifact,
-        classify_artifact, load_artifact, load_workflow_run,
+        KIND_DESCRIPTOR_TABLE,
+        KIND_UNKNOWN,
+        ResultArtifact,
+        classify_artifact,
+        load_artifact,
+        load_workflow_run,
     )
 
     registry = _write_registry(rows=[("A", "CCO")])
@@ -1484,7 +1494,7 @@ def test_segregated_attempts_stay_outside_manifest_and_descriptor_spaces(
 
 
 def test_manifest_excludes_descriptor_temporary_files_only(workflow_root):
-    from hddflyzer.results import classify_artifact, KIND_UNKNOWN
+    from hddflyzer.results import KIND_UNKNOWN, classify_artifact
 
     registry = _write_registry(rows=[("A", "CCO")])
     root = Path(get_dataset_path("synthetic"))
@@ -1517,8 +1527,12 @@ def test_legacy_manifest_only_evidence_cannot_construct_descriptor_space(
     workflow_root, category
 ):
     from hddflyzer.results import (
-        KIND_DESCRIPTOR_TABLE, KIND_UNKNOWN, ResultArtifact,
-        classify_artifact, load_artifact, load_workflow_run,
+        KIND_DESCRIPTOR_TABLE,
+        KIND_UNKNOWN,
+        ResultArtifact,
+        classify_artifact,
+        load_artifact,
+        load_workflow_run,
     )
 
     root = Path(get_dataset_path("synthetic"))
@@ -1939,7 +1953,7 @@ def test_r09_reject_staged_corruption_before_promotion(workflow_root, monkeypatc
     original = workflow._write_staged_artifacts
 
     def corrupt(directory, *args, **kwargs):
-        files, metadata = original(directory, *args, **kwargs)
+        files, _metadata = original(directory, *args, **kwargs)
         path = Path(directory) / filename
         df = (pd.read_pickle(path) if filename.endswith("pkl") else
               pd.read_csv(path, dtype={"SMILES": str, "identifier": str},
@@ -1984,8 +1998,8 @@ def test_r09_exact_cells_and_pickle_trust(workflow_root, monkeypatch):
 
 @pytest.mark.parametrize("consumer", ["pca", "base_stats", "hddf_stats"])
 def test_r09_consumers_use_exact_canonical_values(workflow_root, monkeypatch, consumer):
-    from hddflyzer.dimred import pca
     from hddflyzer.chem import stats
+    from hddflyzer.dimred import pca
     from hddflyzer.io.readers import read_feature_path
 
     _write_registry(rows=[("001", "CCO"), ("NA", "CCN"), ("03", "c1ccccc1")])
@@ -2055,6 +2069,7 @@ def test_file_profile_provenance_agrees_across_api_cli_and_pipeline(
     workflow_root, tmp_path, monkeypatch,
 ):
     import hashlib
+
     from hddflyzer.pipeline import run_pipeline
 
     _write_registry(rows=[("001", "CCO"), ("NA", "c1ccccc1")])
@@ -2098,6 +2113,7 @@ def test_file_profile_provenance_agrees_across_api_cli_and_pipeline(
 
 def test_pipeline_retains_selected_profile_after_source_removal(workflow_root, tmp_path, monkeypatch):
     import hashlib
+
     from hddflyzer.pipeline import orchestrator
 
     _write_registry(rows=[("A", "CCO")])
@@ -2237,7 +2253,7 @@ def test_pipeline_rechecks_actual_schema_before_each_consumer(workflow_root, mon
 # A06: matrix-dependent statistics, pruning selections and projections.
 @pytest.fixture
 def derived_chain(workflow_root, monkeypatch):
-    from hddflyzer.chem import stats, pruning
+    from hddflyzer.chem import pruning, stats
     from hddflyzer.io import load_selected_features
 
     rows = [(f"{i:03d}", smiles) for i, smiles in enumerate([
@@ -2303,11 +2319,11 @@ def test_a06_stale_chain_rejected_and_preserved(derived_chain, change):
 
 
 def test_a06_identical_recalculation_and_regeneration(derived_chain):
-    from hddflyzer.chem import stats, pruning
+    from hddflyzer.chem import pruning, stats
     from hddflyzer.io import load_selected_features
     from hddflyzer.results.workflow_run import load_workflow_run
 
-    root, profile, rows = derived_chain
+    _root, profile, rows = derived_chain
     selected = load_selected_features("synthetic")
     assert run_descriptor_workflow("synthetic", profile=profile, save_pickle=True)
     assert load_selected_features("synthetic") == selected
@@ -2353,10 +2369,12 @@ def test_a06_modified_or_unverified_intermediate_rejected(derived_chain, relativ
 @pytest.mark.parametrize("kind", ["tsne", "umap"])
 def test_a06_pruning_projection_provenance_and_stale_consumers(derived_chain, kind, monkeypatch):
     import importlib
-    from hddflyzer.chem import pruning
-    from hddflyzer.results.workflow_run import load_workflow_run
-    from hddflyzer.results.artifacts import load_artifact
+
     import numpy as np
+
+    from hddflyzer.chem import pruning
+    from hddflyzer.results.artifacts import load_artifact
+    from hddflyzer.results.workflow_run import load_workflow_run
 
     root, profile, rows = derived_chain
     module = importlib.import_module(f"hddflyzer.dimred.{kind}")
@@ -2502,7 +2520,7 @@ def source_checkout(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("change", ["clean", "modified", "untracked"])
 def test_r18_source_checkout_provenance(source_checkout, change):
-    root, module, git = source_checkout
+    _root, module, git = source_checkout
     # Git configuration must not suppress untracked-file detection.
     git("config", "status.showUntrackedFiles", "no")
     if change == "modified":
@@ -2533,7 +2551,7 @@ def test_r18_untracked_module_cannot_claim_checkout_head(source_checkout):
 
 
 def test_r18_git_environment_cannot_redirect_provenance(source_checkout, tmp_path, monkeypatch):
-    root, module, git = source_checkout
+    _root, _module, git = source_checkout
     other = tmp_path / "other checkout"
     other.mkdir()
     git("init", "-q", cwd=other)

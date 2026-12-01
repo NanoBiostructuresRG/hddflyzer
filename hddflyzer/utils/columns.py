@@ -4,7 +4,6 @@
 
 import pandas as pd
 
-
 # Names reserved for molecular identity and source metadata, compared without
 # case sensitivity. They are not available as descriptor output columns.
 MOLECULAR_METADATA_COLUMNS = frozenset({

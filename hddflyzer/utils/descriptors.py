@@ -9,17 +9,16 @@ get_tsne_withfeatures.py, get_umap_withfeatures.py,
 and get_umap_pruning.py.
 """
 
+
 import numpy as np
 import pandas as pd
-from typing import Dict, List, Optional, Tuple
-
 
 # ============================================================
 # DESCRIPTOR DEFINITIONS
 # ============================================================
 
 #: Canonical list of constitutional descriptors (17)
-CONSTITUTIONAL: List[str] = [
+CONSTITUTIONAL: list[str] = [
     "MW", "MolLogP", "NumHDonors", "NumRotatableBonds", "FractionCSP3",
     "RingCount", "HeavyAtomCount", "HeavyAtomMolWt", "NHOHCount", "NOCount",
     "NumHAcceptors", "NumHeteroatoms", "NumValenceElectrons", "HallKierAlpha",
@@ -27,7 +26,7 @@ CONSTITUTIONAL: List[str] = [
 ]
 
 #: Canonical list of topological descriptors (25)
-TOPOLOGICAL: List[str] = [
+TOPOLOGICAL: list[str] = [
     "BalabanJ", "BertzCT",
     "Chi0", "Chi1", "Chi2", "Chi3", "Chi4",
     "Chi0v", "Chi1v", "Chi2v", "Chi3v", "Chi4v",
@@ -38,7 +37,7 @@ TOPOLOGICAL: List[str] = [
 ]
 
 #: Canonical list of electronic descriptors (10)
-ELECTRONIC: List[str] = [
+ELECTRONIC: list[str] = [
     "MaxPartialCharge", "MinPartialCharge",
     "MaxAbsPartialCharge", "MinAbsPartialCharge",
     "PEOE_VSA1", "PEOE_VSA2",
@@ -47,36 +46,36 @@ ELECTRONIC: List[str] = [
 ]
 
 #: Canonical list of geometrical descriptors (5)
-GEOMETRICAL: List[str] = [
+GEOMETRICAL: list[str] = [
     "PMI1", "PMI2", "PMI3", "NPR1", "NPR2",
 ]
 
 #: Canonical list of hybrid base descriptors (6)
-HYBRID_BASE: List[str] = [
+HYBRID_BASE: list[str] = [
     "MolLogP_MW_Ratio", "HDonor_Acceptor_Ratio", "RotatableBonds_Fraction",
     "PolarSurfaceArea_Fraction", "PolarAtom_Fraction", "MolDensity_Index",
 ]
 
 #: Canonical list of HDDF descriptors (5)
-HDDF: List[str] = [
+HDDF: list[str] = [
     "QED", "LeadLikeness_Score", "Pharma_Complexity",
     "Synthetic_Accessibility", "Desirability_Profile",
 ]
 
 #: All base descriptors (constitutional + topological + electronic +
 #: geometrical + hybrid) — excludes HDDF
-ALL_BASE: List[str] = (
+ALL_BASE: list[str] = (
     CONSTITUTIONAL + TOPOLOGICAL + ELECTRONIC + GEOMETRICAL + HYBRID_BASE
 )
 
 #: Fingerprint similarity descriptors (7)
-FINGERPRINTS: List[str] = [
+FINGERPRINTS: list[str] = [
     "morgan_tanimoto", "featmorgan_tanimoto", "atompair_tanimoto",
     "rdk_tanimoto", "torsion_tanimoto", "layered_tanimoto", "maccs_tanimoto",
 ]
 
 #: MCS descriptors (3)
-MCS: List[str] = [
+MCS: list[str] = [
     "mcs_size", "mcs_tanimoto", "mcs_overlap",
 ]
 
@@ -86,12 +85,12 @@ MCS: List[str] = [
 # ============================================================
 
 def categorize_descriptors(
-    df_columns: List[str],
-    zero_vars: Optional[List[str]] = None,
+    df_columns: list[str],
+    zero_vars: list[str] | None = None,
     *,
     require_complete: bool = False,
-    identity_columns: Tuple[str, ...] = ("SMILES", "identifier", "row_id", "ID", "id"),
-) -> Dict[str, List[str]]:
+    identity_columns: tuple[str, ...] = ("SMILES", "identifier", "row_id", "ID", "id"),
+) -> dict[str, list[str]]:
     """
     Categorize columns using historical BASE/HDDF compatibility labels.
 
@@ -130,7 +129,7 @@ def categorize_descriptors(
             "unclassified descriptors: " + ", ".join(unclassified)
         )
 
-    def _filter(lst: List[str]) -> List[str]:
+    def _filter(lst: list[str]) -> list[str]:
         return [c for c in lst if c in cols and c not in z]
 
     constitutional = _filter(CONSTITUTIONAL)
@@ -164,8 +163,8 @@ def categorize_descriptors(
 def get_zero_variance_descriptors(
     df: pd.DataFrame,
     eps: float = 1e-10,
-    exclude_columns: Optional[List[str]] = None,
-) -> List[str]:
+    exclude_columns: list[str] | None = None,
+) -> list[str]:
     """
     Detect descriptors with zero or near-zero variance.
 

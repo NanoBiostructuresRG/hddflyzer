@@ -2,13 +2,13 @@
 
 """Canonical readers for HDDFlyzer pipeline artifacts."""
 
-import os
 import glob
 import hashlib
 import json
 import math
+import os
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, List, Tuple
 
 import numpy as np
 import pandas as pd
@@ -64,7 +64,10 @@ def _require_contract(condition: bool, message: str) -> None:
 def _validate_strict_charge_gate(engine: dict, results: dict) -> None:
     """Validate persisted charge-gate evidence without provider execution."""
 
-    from hddflyzer.chem.descriptors.descriptor_diagnostics import PARTIAL_CHARGE_RULE, _replay_values
+    from hddflyzer.chem.descriptors.descriptor_diagnostics import (
+        PARTIAL_CHARGE_RULE,
+        _replay_values,
+    )
 
     require = _require_contract
     charge_ids = PARTIAL_CHARGE_RULE.descriptor_ids
@@ -573,7 +576,7 @@ def _select_features_csv(
     return _latest(paths) if latest else paths[0]
 
 
-def load_features_table(tag: str, *, allow_legacy: bool = False) -> Tuple[pd.DataFrame, str]:
+def load_features_table(tag: str, *, allow_legacy: bool = False) -> tuple[pd.DataFrame, str]:
     """Load the verified canonical matrix, or explicitly requested legacy CSV."""
     path = _select_features_csv(tag, None, allow_legacy=allow_legacy, latest=True)
     return read_feature_path(path, allow_legacy=allow_legacy), path
@@ -794,7 +797,7 @@ def load_selected_features(
     excluded: Iterable[str] | None = None,
     *,
     allow_legacy=False,
-) -> List[str]:
+) -> list[str]:
     """Load a current pruning selection; legacy text is explicit and unverified."""
     if allow_legacy and not any(Path(get_features_path(tag), name).exists() for name in (
         FEATURES_FILE, FEATURES_METADATA, DESCRIPTOR_RESULTS, DESCRIPTOR_ATTEMPT_STATUS,
@@ -806,7 +809,7 @@ def load_selected_features(
     return _load_current_selection(tag, table, matrix, excluded)
 
 
-def load_tanimoto(tag: str) -> Tuple[np.ndarray, List[str], str, str]:
+def load_tanimoto(tag: str) -> tuple[np.ndarray, list[str], str, str]:
     """Load the canonical Tanimoto matrix and aligned compound IDs."""
     base = get_path("tanimoto", tag)
     mat_path = os.path.join(base, TANIMOTO_MATRIX)
@@ -833,7 +836,7 @@ def load_tanimoto(tag: str) -> Tuple[np.ndarray, List[str], str, str]:
     return sim, ids, mat_path, ids_path
 
 
-def load_npclassifier_success(tag: str) -> Tuple[pd.DataFrame, str]:
+def load_npclassifier_success(tag: str) -> tuple[pd.DataFrame, str]:
     """Load successful NPClassifier annotations."""
     base = get_path("npclassifier", tag)
     path = os.path.join(base, NPCLASSIFIER_CSV)
@@ -841,7 +844,7 @@ def load_npclassifier_success(tag: str) -> Tuple[pd.DataFrame, str]:
         files = glob.glob(os.path.join(base, "npclassifier*.csv"))
         if not files:
             raise FileNotFoundError(f"No NPClassifier CSV in {base}")
-        path = sorted(files)[0]
+        path = min(files)
 
     df = pd.read_csv(path)
     if "Status" in df.columns:

@@ -25,28 +25,28 @@ Usage
     python -m hddflyzer.viz.tsne_plots pruning aocd QED 30,80
 """
 
-import os
-from pathlib import Path
-from hddflyzer.io.readers import _validate_derived_path
-import sys
 import glob
+import os
 import shutil
+import sys
+from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 import seaborn as sns
-from matplotlib.lines import Line2D
-from matplotlib.gridspec import GridSpec
-from matplotlib.ticker import FormatStrFormatter
 from matplotlib.colors import LinearSegmentedColormap
-from typing import List, Optional
+from matplotlib.gridspec import GridSpec
+from matplotlib.lines import Line2D
+from matplotlib.ticker import FormatStrFormatter
 
 from hddflyzer.config import get_path
+from hddflyzer.io.readers import _validate_derived_path
 from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.viz.colors import (
-    anabook_palette_8, anabook_palette_16, TAG_COLORS,
+    anabook_palette_8,
+    anabook_palette_16,
 )
-
 
 # ============================================================
 # SHARED COLOR UTILITIES
@@ -112,7 +112,7 @@ def _load_tsne_tanimoto(tag: str) -> pd.DataFrame:
     return df
 
 
-def _select_tanimoto_categories(category: Optional[str] = None) -> List[str]:
+def _select_tanimoto_categories(category: str | None = None) -> list[str]:
     if category:
         choice = TANIMOTO_COLOR_CHOICES.get(category.strip().lower())
         if not choice:
@@ -144,7 +144,7 @@ def _top_categories(df: pd.DataFrame, col: str, top_n: int) -> pd.DataFrame:
 
 
 def plot_tsne_tanimoto_category(df: pd.DataFrame, category: str, tag: str,
-                                out_dir: str, top_n: int = 15) -> Optional[str]:
+                                out_dir: str, top_n: int = 15) -> str | None:
     col = category.capitalize()
     if col not in df.columns:
         print(f"[WARN] Column '{col}' not found — skipping.")
@@ -191,7 +191,7 @@ def plot_tsne_tanimoto_category(df: pd.DataFrame, category: str, tag: str,
 
 
 def plot_tsne_tanimoto(tag: str,
-                       category: Optional[str] = None,
+                       category: str | None = None,
                        top_n: int = 15) -> bool:
     try:
         df = _load_tsne_tanimoto(tag)
@@ -218,7 +218,7 @@ def plot_tsne_tanimoto(tag: str,
 # ============================================================
 
 def _find_tsne_features_file(tag: str,
-                              perps: Optional[List[int]] = None) -> str:
+                              perps: list[int] | None = None) -> str:
     base = get_path("tsne", tag, "features")
     if perps and len(perps) == 1:
         p = os.path.join(base, f"tsne_features_coordinates_perp{perps[0]}.csv")
@@ -245,7 +245,7 @@ def _find_tsne_pruning_file(tag: str) -> str:
         f"Run: python -m hddflyzer.dimred.tsne pruning {tag}")
 
 
-def _detect_perplexities(df: pd.DataFrame) -> List[int]:
+def _detect_perplexities(df: pd.DataFrame) -> list[int]:
     perps = []
     for c in df.columns:
         if c.startswith("tSNE_1_perp"):
@@ -260,7 +260,7 @@ def _detect_perplexities(df: pd.DataFrame) -> List[int]:
 
 def plot_tsne_features_single(df: pd.DataFrame, tag: str, perp: int,
                                color_col: str, out_dir: str,
-                               size: int = 26, alpha: float = 0.8) -> Optional[str]:
+                               size: int = 26, alpha: float = 0.8) -> str | None:
     x_col = f"tSNE_1_perp{perp}"
     y_col = f"tSNE_2_perp{perp}"
     if x_col not in df.columns or y_col not in df.columns:
@@ -272,7 +272,7 @@ def plot_tsne_features_single(df: pd.DataFrame, tag: str, perp: int,
 
     data     = df[[x_col, y_col, color_col]].copy()
     is_num   = pd.api.types.is_numeric_dtype(data[color_col])
-    fig, ax  = plt.subplots(figsize=(8, 6))
+    _fig, ax = plt.subplots(figsize=(8, 6))
 
     if is_num:
         vals  = pd.to_numeric(data[color_col], errors="coerce")
@@ -319,7 +319,7 @@ def plot_tsne_features_single(df: pd.DataFrame, tag: str, perp: int,
 
 def plot_tsne_features(tag: str,
                         color_col: str = "QED",
-                        perps: Optional[List[int]] = None) -> bool:
+                        perps: list[int] | None = None) -> bool:
     try:
         tsne_file = _find_tsne_features_file(tag, perps)
         df        = pd.read_csv(tsne_file)
@@ -344,7 +344,7 @@ def plot_tsne_features(tag: str,
 
 def plot_tsne_pruning(tag: str,
                        color_col: str = "QED",
-                       perps: Optional[List[int]] = None) -> bool:
+                       perps: list[int] | None = None) -> bool:
     try:
         tsne_file = _find_tsne_pruning_file(tag)
         df = pd.read_csv(tsne_file)

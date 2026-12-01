@@ -25,7 +25,6 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -38,13 +37,13 @@ from hddflyzer.config import (
     get_path,
     load_descriptor_config,
 )
+from hddflyzer.io import update_manifest
+from hddflyzer.io.readers import _derived_provenance, _load_features_with_identity
 from hddflyzer.utils.descriptors import (
     get_zero_variance_descriptors,
     strength_label,
 )
-from hddflyzer.io.readers import _load_features_with_identity, _derived_provenance
 from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.io import update_manifest
 
 NONCORR_THRESHOLD = 0.30
 
@@ -66,9 +65,9 @@ HDDF_NAMES = {
 
 def calculate_correlations(
     df: pd.DataFrame,
-    columns: List[str],
-    names: Dict[str, str],
-) -> Tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], pd.DataFrame, Dict]:
+    columns: list[str],
+    names: dict[str, str],
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame, dict]:
     """
     Calculate pairwise Pearson and Spearman correlations.
 
@@ -153,14 +152,14 @@ def _remove_legacy_outputs(output_dir: str, prefix: str) -> None:
 
 
 def save_reports(
-    pearson_corr: Optional[pd.DataFrame],
-    spearman_corr: Optional[pd.DataFrame],
+    pearson_corr: pd.DataFrame | None,
+    spearman_corr: pd.DataFrame | None,
     stats_df: pd.DataFrame,
-    meta: Dict,
+    meta: dict,
     output_dir: str,
     prefix: str,
-    names: Dict[str, str],
-    extra_summary: Optional[Dict] = None,
+    names: dict[str, str],
+    extra_summary: dict | None = None,
 ) -> None:
     """Save one canonical CSV plus one compact JSON summary."""
     os.makedirs(output_dir, exist_ok=True)
@@ -208,9 +207,9 @@ def save_reports(
 
 def find_weak_correlations(
     stats_df: pd.DataFrame,
-    valid_columns: List[str],
-    names: Dict[str, str],
-) -> List[Dict]:
+    valid_columns: list[str],
+    names: dict[str, str],
+) -> list[dict]:
     """Return descriptors with all pairwise correlations below threshold."""
     if stats_df.empty:
         return []

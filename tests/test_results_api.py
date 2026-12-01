@@ -22,7 +22,7 @@ def test_results_public_imports_work():
 
 
 def test_results_all_contains_minimal_public_api():
-    import hddflyzer.results as results
+    from hddflyzer import results
 
     expected = {
         "WorkflowRun",

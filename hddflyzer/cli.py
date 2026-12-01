@@ -61,11 +61,10 @@ Examples
     hddflyzer viz npc           aocd
 """
 
-import sys
 import json
+import sys
 
 from hddflyzer.version import __version__
-
 
 # ============================================================
 # ROUTERS

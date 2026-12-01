@@ -2,8 +2,8 @@
 
 """Unit tests for visualization input resolution from WorkflowRun."""
 
-import pytest
 import pandas as pd
+import pytest
 
 from hddflyzer.config import settings
 from hddflyzer.results import (
@@ -15,8 +15,8 @@ from hddflyzer.results import (
     load_artifact,
 )
 from hddflyzer.viz.correlations import plot_hddf_scatters
-from tests.descriptor_artifacts import write_strict_features
 from hddflyzer.viz.inputs import VizInputs, resolve_viz_inputs
+from tests.descriptor_artifacts import write_strict_features
 
 
 def _workflow_run(tmp_path, outputs=None, categories=None):

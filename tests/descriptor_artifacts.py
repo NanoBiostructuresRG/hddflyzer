@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """Generate real strict descriptor artifacts for consumer interface tests."""
 
-from pathlib import Path
 import shutil
 import tempfile
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from hddflyzer.chem.descriptor_workflow import run_descriptor_workflow
-from hddflyzer.chem.descriptors import make_custom_profile, ProfileStatus
-from hddflyzer.config import settings, get_path, get_features_path
+from hddflyzer.chem.descriptors import ProfileStatus, make_custom_profile
+from hddflyzer.config import get_features_path, get_path, settings
 
 
 def write_strict_features(path: Path, frame: pd.DataFrame) -> None:

@@ -15,25 +15,16 @@ Usage
     python -m hddflyzer.chem.feature_engineering reference aocd --reference rosiglitazone
 """
 
+import json
 import os
 import sys
 import warnings
-import json
-import pandas as pd
-import numpy as np
-from rdkit import Chem, RDLogger, rdBase
-from rdkit.Chem import DataStructs
-from rdkit.Chem import MACCSkeys
-from rdkit.Chem.AtomPairs import Pairs, Torsions
-from rdkit.Chem import rdFMCS
-from rdkit.Chem import rdFingerprintGenerator
-from typing import Dict, Optional, Tuple
 
-from hddflyzer.config import get_features_path, get_path
-from hddflyzer.data.registry import ensure_registry, load_registry
-from hddflyzer.utils.columns import find_smiles_column, find_id_column
-from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.io import update_manifest
+import pandas as pd
+from rdkit import Chem, RDLogger, rdBase
+from rdkit.Chem import DataStructs, MACCSkeys, rdFingerprintGenerator, rdFMCS
+from rdkit.Chem.AtomPairs import Pairs, Torsions
+
 from hddflyzer.chem.reference_catalog import (
     REFERENCE_MOLECULES,
     USER_REFERENCE_TOKEN,
@@ -42,6 +33,11 @@ from hddflyzer.chem.reference_catalog import (
     prompt_reference_smiles,
     resolve_reference_name,
 )
+from hddflyzer.config import get_path
+from hddflyzer.data.registry import ensure_registry, load_registry
+from hddflyzer.io import update_manifest
+from hddflyzer.utils.columns import find_id_column, find_smiles_column
+from hddflyzer.utils.naming import sanitize_tag
 
 # Suppress RDKit noise
 RDLogger.DisableLog("rdApp.*")
@@ -73,7 +69,7 @@ def calculate_molecular_descriptors(
     identifier: str = "molecule",
     catalog=None,
     mode="strict",
-) -> Optional[Dict]:
+) -> dict | None:
     """Calculate one explicit ordered descriptor configuration.
 
     This compatibility projection delegates to the unified descriptor engine.
@@ -105,7 +101,7 @@ def calculate_molecular_descriptors(
 # FINGERPRINT SIMILARITIES
 # ============================================================
 
-def calculate_fingerprint_similarities(smiles1: str, smiles2: str) -> Dict[str, float]:
+def calculate_fingerprint_similarities(smiles1: str, smiles2: str) -> dict[str, float]:
     """
     Calculate 7 Tanimoto fingerprint similarities between two molecules.
     Returns zeros for any type that fails.
@@ -192,7 +188,7 @@ def calculate_fingerprint_similarities(smiles1: str, smiles2: str) -> Dict[str, 
 # MCS FEATURES
 # ============================================================
 
-def calculate_mcs_features(smiles1: str, smiles2: str) -> Dict:
+def calculate_mcs_features(smiles1: str, smiles2: str) -> dict:
     """
     Calculate auditable Maximum Common Substructure (MCS) features.
 
@@ -301,7 +297,7 @@ def run(
 def run_reference_features(
     tag: str,
     reference_name: str = "rosiglitazone",
-    reference_smiles: Optional[str] = None,
+    reference_smiles: str | None = None,
     sampled: bool = False,
 ) -> bool:
     """
@@ -383,7 +379,7 @@ def run_reference_features(
         "reference": reference_name,
         "reference_source": "custom_smiles" if reference_smiles else "built_in",
         "sampled": bool(sampled),
-        "n_pairs": int(len(ref_df)),
+        "n_pairs": len(ref_df),
         "n_features": int(n_feat),
         "float_decimals": REFERENCE_FLOAT_DECIMALS,
         "support_columns": list(support_cols),

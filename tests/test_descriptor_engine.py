@@ -2,9 +2,9 @@
 
 """Unit tests for Increment 03 unified in-memory calculation semantics."""
 
-from dataclasses import replace
 import inspect
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest

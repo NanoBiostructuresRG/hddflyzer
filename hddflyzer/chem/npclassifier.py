@@ -11,20 +11,20 @@ Usage
     python -m hddflyzer.chem.npclassifier <tag>
 """
 
+import csv
+import json
 import os
 import sys
-import csv
 import time
-import json
-import requests
+
 import pandas as pd
-from typing import Dict, List, Optional, Tuple
+import requests
 
 from hddflyzer.config import DATA_DIR, get_path
 from hddflyzer.data.registry import ensure_registry, load_registry
-from hddflyzer.utils.columns import find_smiles_column, find_id_column
-from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.io import update_manifest
+from hddflyzer.utils.columns import find_id_column, find_smiles_column
+from hddflyzer.utils.naming import sanitize_tag
 
 API_URL = "https://npclassifier.ucsd.edu/classify"
 REQUEST_DELAY = 0.5   # seconds between API calls
@@ -45,7 +45,7 @@ class NPClassifierClient:
             "Accept":     "application/json",
         })
 
-    def classify(self, smiles: str) -> Optional[Dict]:
+    def classify(self, smiles: str) -> dict | None:
         """
         Classify a single SMILES string.
 
@@ -67,9 +67,9 @@ class NPClassifierClient:
 
     def classify_batch(
         self,
-        smiles_list: List[str],
+        smiles_list: list[str],
         delay: float = REQUEST_DELAY,
-    ) -> List[Optional[Dict]]:
+    ) -> list[dict | None]:
         """
         Classify a list of SMILES with progress output.
 
@@ -138,7 +138,7 @@ def find_input_file(tag: str, data_dir: str = "data") -> str:
     return matches[0]
 
 
-def read_smiles_and_ids(file_path: str) -> Tuple[List[str], List[str]]:
+def read_smiles_and_ids(file_path: str) -> tuple[list[str], list[str]]:
     """
     Read SMILES and identifiers from a CSV file.
 
@@ -181,11 +181,11 @@ def read_smiles_and_ids(file_path: str) -> Tuple[List[str], List[str]]:
 
 
 def save_results(
-    results: List[Optional[Dict]],
-    smiles_list: List[str],
-    ids_list: List[str],
+    results: list[dict | None],
+    smiles_list: list[str],
+    ids_list: list[str],
     tag: str,
-    output_dir: Optional[str] = None,
+    output_dir: str | None = None,
 ) -> str:
     """
     Save classification results to results/{tag}/annotations/npclassifier/npclassifier.csv.
@@ -264,7 +264,7 @@ def run(tag: str, data_dir: str = DATA_DIR) -> bool:
     elapsed = time.time() - t0
     success = sum(1 for r in results if r is not None)
 
-    print(f"\n[SUMMARY]")
+    print("\n[SUMMARY]")
     print(f"  Tag           : {tag}")
     print(f"  Total         : {len(smiles_list)}")
     print(f"  Successful    : {success}")
@@ -275,7 +275,7 @@ def run(tag: str, data_dir: str = DATA_DIR) -> bool:
     output_path = save_results(results, smiles_list, ids_list, tag)
     metadata = {
         "tag": tag,
-        "n_total": int(len(smiles_list)),
+        "n_total": len(smiles_list),
         "n_successful": int(success),
         "n_failed": int(len(smiles_list) - success),
         "success_rate": float(success / len(smiles_list)) if smiles_list else 0.0,
@@ -294,7 +294,7 @@ def run(tag: str, data_dir: str = DATA_DIR) -> bool:
     )
 
     # Top pathways summary
-    pathway_counts: Dict[str, int] = {}
+    pathway_counts: dict[str, int] = {}
     for r in results:
         if r:
             pw = (r.get("pathway_results") or ["Unknown"])[0]

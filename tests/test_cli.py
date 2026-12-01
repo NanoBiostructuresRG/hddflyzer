@@ -7,7 +7,7 @@ import types
 
 import pytest
 
-import hddflyzer.cli as cli
+from hddflyzer import cli
 
 
 def _fake_module(seen, raises=None):

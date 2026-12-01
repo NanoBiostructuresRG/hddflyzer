@@ -11,21 +11,24 @@ Usage
     python -m hddflyzer.chem.pruning <tag> [--threshold 0.85]
 """
 
+import argparse
+import json
 import os
 import sys
-import json
-import argparse
 from pathlib import Path
+
 import pandas as pd
-from typing import Dict, List, Set, Tuple
 
 from hddflyzer.config import get_dataset_path, get_path
+from hddflyzer.io import update_manifest
 from hddflyzer.io.readers import (
-    _load_features_with_identity, _validate_derived, _derived_provenance,
-    _derived_parent_hashes, _require_same_parent,
+    _derived_parent_hashes,
+    _derived_provenance,
+    _load_features_with_identity,
+    _require_same_parent,
+    _validate_derived,
 )
 from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.io import update_manifest
 
 DEFAULT_THRESHOLD = 0.80
 STATS_FILENAME    = "base_correlation_stats.csv"
@@ -43,8 +46,8 @@ def build_redundant_pairs(stats_df: pd.DataFrame, threshold: float) -> pd.DataFr
     return pairs.sort_values("max_abs_corr", ascending=False).reset_index(drop=True)
 
 
-def build_redundancy_graph(pairs: pd.DataFrame) -> Dict[str, Set[str]]:
-    graph: Dict[str, Set[str]] = {}
+def build_redundancy_graph(pairs: pd.DataFrame) -> dict[str, set[str]]:
+    graph: dict[str, set[str]] = {}
     for _, row in pairs.iterrows():
         a, b = row["var_a"], row["var_b"]
         graph.setdefault(a, set()).add(b)
@@ -52,8 +55,8 @@ def build_redundancy_graph(pairs: pd.DataFrame) -> Dict[str, Set[str]]:
     return graph
 
 
-def find_connected_components(graph: Dict[str, Set[str]]) -> List[Set[str]]:
-    visited: Set[str] = set()
+def find_connected_components(graph: dict[str, set[str]]) -> list[set[str]]:
+    visited: set[str] = set()
     components = []
     for node in graph:
         if node in visited:
@@ -70,7 +73,7 @@ def find_connected_components(graph: Dict[str, Set[str]]) -> List[Set[str]]:
     return components
 
 
-def choose_representative(group: Set[str], degrees: Dict[str, int]) -> str:
+def choose_representative(group: set[str], degrees: dict[str, int]) -> str:
     members = sorted(group, key=lambda x: (-degrees.get(x, 0), x))
     return members[0]
 
@@ -87,8 +90,8 @@ def prune_from_correlation_stats(
     all_descs = set(stats_df["var_a"]) | set(stats_df["var_b"])
 
     groups_info = []
-    representatives: Set[str] = set()
-    removed: Set[str] = set()
+    representatives: set[str] = set()
+    removed: set[str] = set()
 
     for gid, comp in enumerate(comps, 1):
         rep = next(iter(comp)) if len(comp) == 1 else choose_representative(comp, degrees)
@@ -97,7 +100,7 @@ def prune_from_correlation_stats(
         removed.update(others)
         groups_info.append({
             "group_id":       gid,
-            "members":        sorted(list(comp)),
+            "members":        sorted(comp),
             "representative": rep,
             "size":           len(comp),
         })
@@ -211,7 +214,7 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
         },
     )
 
-    print(f"\n[SUMMARY]")
+    print("\n[SUMMARY]")
     print(f"  All descriptors : {summary['n_all_descriptors']}")
     print(f"  Selected        : {summary['n_selected']}")
     print(f"  Removed         : {summary['n_removed']}")

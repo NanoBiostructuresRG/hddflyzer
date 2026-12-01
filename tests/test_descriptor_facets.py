@@ -11,11 +11,10 @@ from hddflyzer.chem.descriptors import (
     CHARACTERIZATION_REVISION,
     DESCRIPTOR_FACETS,
     DESCRIPTOR_GROUPS,
+    DIAGNOSTIC_PANEL,
     DescriptorCatalog,
     DescriptorEngine,
-    DIAGNOSTIC_PANEL,
     ExecutionMode,
-    DescriptorRequest,
     ProfileResolutionError,
     ProfileStatus,
     build_complete_rdkit_profile,
@@ -28,7 +27,6 @@ from hddflyzer.chem.descriptors import (
     resolve_profile,
     validate_faceted_catalog,
 )
-
 from tests.descriptor_regression import load_reference_documents
 
 

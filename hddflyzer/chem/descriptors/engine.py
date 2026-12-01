@@ -9,15 +9,15 @@ scientific approval from a successful diagnostic calculation.
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass
-from enum import Enum
 import hashlib
 import json
 import math
 import platform
-from typing import Iterable
 import unicodedata
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass
+from enum import Enum
 
 import numpy as np
 from rdkit import Chem, rdBase
@@ -44,7 +44,6 @@ from .providers import (
     ProviderParameterEvidence,
     inspect_provider_parameter_evidence,
 )
-
 
 ENGINE_SCHEMA_VERSION = "1.2"
 PARSING_POLICY = (

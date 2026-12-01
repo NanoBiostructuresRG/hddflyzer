@@ -3,7 +3,7 @@
 """Shared contracts for executable HDDFlyzer pipeline stages."""
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, Protocol
+from typing import Any, Protocol
 
 from hddflyzer.chem.descriptors import ProfileDefinition
 
@@ -35,7 +35,7 @@ class PipelineContext:
     tag: str
     save_pickle: bool = False
     continue_on_error: bool = False
-    options: Dict[str, Any] = field(default_factory=dict)
+    options: dict[str, Any] = field(default_factory=dict)
     profile: ProfileDefinition | None = None
     profile_file_sha256: str | None = None
 

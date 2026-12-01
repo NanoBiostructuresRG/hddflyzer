@@ -4,13 +4,16 @@
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass
 import hashlib
 import json
+from collections import Counter
+from dataclasses import dataclass
 
 from rdkit import rdBase
-from rdkit.Chem import Descriptors, Descriptors3D
+from rdkit.Chem import (
+    Descriptors,  # noqa: F401 - intentional public binding
+    Descriptors3D,
+)
 
 from hddflyzer.utils.descriptors import (
     CONSTITUTIONAL,
@@ -35,7 +38,6 @@ from .providers import (
     build_safe_rdkit_registry,
     discover_rdkit_inventory,
 )
-
 
 LEGACY_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("constitutional", tuple(CONSTITUTIONAL)),

@@ -2,8 +2,8 @@
 
 """Tests for the minimum immutable descriptor diagnostic evidence model."""
 
-from dataclasses import FrozenInstanceError, dataclass
 import json
+from dataclasses import FrozenInstanceError, dataclass
 
 import pytest
 

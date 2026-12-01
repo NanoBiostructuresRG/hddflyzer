@@ -4,14 +4,13 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
-from dataclasses import dataclass
 import hashlib
 import inspect
 import json
 import math
+from collections import Counter, defaultdict
+from dataclasses import dataclass
 from pathlib import Path
-
 
 INVENTORY_SCHEMA_VERSION = "1.0"
 
@@ -238,7 +237,7 @@ class RdkitInventory:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "RdkitInventory":
+    def from_dict(cls, data: dict) -> RdkitInventory:
         entries = tuple(
             RdkitInventoryEntry(
                 name=item["name"],

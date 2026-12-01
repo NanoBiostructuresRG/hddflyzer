@@ -2,8 +2,8 @@
 
 """Focused evidence for D06-CHG-01 revision 1."""
 
-from dataclasses import dataclass
 import json
+from dataclasses import dataclass
 from types import SimpleNamespace
 
 import pytest
@@ -28,8 +28,8 @@ from hddflyzer.chem.descriptors import (
     make_custom_profile,
 )
 from hddflyzer.chem.descriptors.descriptor_diagnostics import (
-    EvidenceStatus,
     PARTIAL_CHARGE_RULE,
+    EvidenceStatus,
     ProbeObservation,
     ProbeObservationKind,
     ReplayValue,
@@ -41,7 +41,6 @@ from hddflyzer.chem.descriptors.engine import (
     DescriptorResult,
     ExecutionMode,
 )
-
 
 TARGET_IDS = (
     "MinPartialCharge",

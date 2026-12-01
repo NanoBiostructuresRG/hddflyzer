@@ -2,14 +2,14 @@
 
 """Catalog, provider-inventory, and legacy-reconciliation tests."""
 
-import json
 import hashlib
+import json
 from dataclasses import replace
 
 import pytest
 
-from hddflyzer.chem.descriptors import legacy as legacy_module
 from hddflyzer.chem.descriptors import (
+    LEGACY_DESCRIPTOR_IDS,
     AmbiguousDescriptorError,
     AvailabilityStatus,
     DescriptorCatalog,
@@ -18,9 +18,8 @@ from hddflyzer.chem.descriptors import (
     DuplicateDescriptorError,
     ImplementationStatus,
     IncompatibleRdkitInventoryError,
-    LEGACY_DESCRIPTOR_IDS,
-    ScientificStatus,
     ProfileStatus,
+    ScientificStatus,
     SupportStatus,
     UnsupportedProfileError,
     build_legacy_catalog,
@@ -32,6 +31,7 @@ from hddflyzer.chem.descriptors import (
     resolve_profile,
     validate_rdkit_inventory_runtime,
 )
+from hddflyzer.chem.descriptors import legacy as legacy_module
 from hddflyzer.chem.descriptors.providers import RdkitInventoryEntry
 from tests.descriptor_regression import load_reference_documents
 

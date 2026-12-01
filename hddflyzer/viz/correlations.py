@@ -26,10 +26,9 @@ from hddflyzer.config import get_path
 from hddflyzer.io import resolve_features_csv
 from hddflyzer.io.readers import read_feature_path, validate_feature_path
 from hddflyzer.results import KIND_DESCRIPTOR_TABLE, LoadedArtifact
+from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.viz.colors import TAG_COLORS
 from hddflyzer.viz.inputs import VizInputs
-from hddflyzer.utils.naming import sanitize_tag
-
 
 HDDF_PAIRS = [
     ("Pharma_Complexity", "Synthetic_Accessibility"),
@@ -118,7 +117,7 @@ def plot_hddf_scatters(source) -> bool:
     for col in df.columns:
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    all_cols = sorted(set(c for pair in HDDF_PAIRS for c in pair))
+    all_cols = sorted({c for pair in HDDF_PAIRS for c in pair})
     present = [c for c in all_cols if c in df.columns]
     df = df.dropna(subset=present)
 

@@ -5,10 +5,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from json import JSONDecodeError
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable
+from typing import TYPE_CHECKING, Any
 
 from hddflyzer.config import settings
 from hddflyzer.io.readers import _current_derived_outputs
@@ -25,7 +26,6 @@ from .artifacts import (
     ResultArtifact,
     classify_artifact,
 )
-
 
 STAGE_PREFIXES = {
     "registry": ("data.",),
@@ -327,7 +327,7 @@ class WorkflowRun:
         operation: str | None = None,
         required: str | Iterable[str] | None = None,
         allow_pickle: bool = False,
-    ) -> "DescriptorSpace":
+    ) -> DescriptorSpace:
         """Load a descriptor-table artifact as a scientific descriptor space.
 
         Parameters
@@ -363,7 +363,7 @@ class WorkflowRun:
         operation: str | None = None,
         required: str | Iterable[str] | None = None,
         allow_pickle: bool = False,
-    ) -> "SimilaritySpace":
+    ) -> SimilaritySpace:
         """Load a Tanimoto matrix artifact as a scientific similarity space.
 
         Parameters
@@ -400,7 +400,7 @@ class WorkflowRun:
         operation: str | None = None,
         required: str | Iterable[str] | None = None,
         allow_pickle: bool = False,
-    ) -> "ProjectionSpace":
+    ) -> ProjectionSpace:
         """Load projection coordinates as a scientific projection space.
 
         Parameters

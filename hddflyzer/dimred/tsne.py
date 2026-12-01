@@ -22,28 +22,19 @@ Usage
     python -m hddflyzer.dimred.tsne pruning aocd
 """
 
+import json
 import os
 import sys
-import json
 from importlib import metadata as importlib_metadata
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import sklearn
 from sklearn.manifold import TSNE
 from sklearn.preprocessing import StandardScaler
-from typing import List, Optional
 
 from hddflyzer.config import get_dataset_path, get_path
-from pathlib import Path
-from hddflyzer.io.readers import (
-    _load_features_with_identity, _load_current_selection, _derived_provenance,
-    _derived_parent_hashes, _require_same_parent,
-)
-from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.utils.descriptors import (
-    categorize_descriptors,
-    get_zero_variance_descriptors,
-)
 from hddflyzer.io import (
     EXCLUDED_SIMILARITY_FEATURES,
     align_tanimoto_with_npclassifier,
@@ -52,6 +43,18 @@ from hddflyzer.io import (
     load_tanimoto,
     update_manifest,
 )
+from hddflyzer.io.readers import (
+    _derived_parent_hashes,
+    _derived_provenance,
+    _load_current_selection,
+    _load_features_with_identity,
+    _require_same_parent,
+)
+from hddflyzer.utils.descriptors import (
+    categorize_descriptors,
+    get_zero_variance_descriptors,
+)
+from hddflyzer.utils.naming import sanitize_tag
 
 TSNE_RANDOM_STATE = 42
 TSNE_MAX_ITER = 1000
@@ -100,7 +103,7 @@ def _run_tsne(
     return tsne.fit_transform(X)
 
 
-def _package_version(package: str) -> Optional[str]:
+def _package_version(package: str) -> str | None:
     """Return installed package version without importing heavy optional modules."""
     try:
         return importlib_metadata.version(package)
@@ -141,7 +144,7 @@ def _tsne_parameters(
     }
 
 
-def _tsne_interpretation(perplexities_requested: List[int], capped: List[int]) -> dict:
+def _tsne_interpretation(perplexities_requested: list[int], capped: list[int]) -> dict:
     """Return reusable metadata explaining how to interpret t-SNE outputs."""
     return {
         "reproducibility": (
@@ -167,7 +170,7 @@ def _tsne_interpretation(perplexities_requested: List[int], capped: List[int]) -
 
 def _add_tsne_outlier_columns(
     coords_data: dict,
-    perplexities_requested: List[int],
+    perplexities_requested: list[int],
     z_threshold: float = 3.0,
 ) -> dict:
     """
@@ -345,7 +348,7 @@ def run_tanimoto(
 
 def run_features(
     tag: str,
-    perplexities: Optional[List[int]] = None,
+    perplexities: list[int] | None = None,
     seed: int = TSNE_RANDOM_STATE,
     min_samples: int = 10,
 ) -> bool:
@@ -454,7 +457,7 @@ def run_features(
         },
         "preprocessing": {
             "zero_variance_removed": zero_vars,
-            "samples_after_nan_removal": int(len(idx)),
+            "samples_after_nan_removal": len(idx),
             "scaling": "StandardScaler",
         },
         "tsne_parameters": _tsne_parameters(unique_p, seed, "euclidean"),
@@ -466,7 +469,7 @@ def run_features(
         json.dump(meta, f, ensure_ascii=False, indent=2)
     update_manifest(tag, "dimred.tsne.features", [coords_path, meta_path], meta)
 
-    print(f"[OK] t-SNE (features) complete.")
+    print("[OK] t-SNE (features) complete.")
     print(f"     Coordinates : {coords_path}")
     print(f"     Metadata    : {meta_path}")
     return True
@@ -478,7 +481,7 @@ def run_features(
 
 def run_pruning(
     tag: str,
-    perplexities: Optional[List[int]] = None,
+    perplexities: list[int] | None = None,
     seed: int = TSNE_RANDOM_STATE,
     min_samples: int = 10,
     outlier_z_threshold: float = 3.0,

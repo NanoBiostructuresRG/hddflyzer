@@ -11,7 +11,6 @@ import pandas as pd
 
 from .spaces import DescriptorSpace, ProjectionSpace, SimilaritySpace, align_spaces
 
-
 DESCRIPTOR_GROUP_COLUMNS = [
     "group",
     "feature",

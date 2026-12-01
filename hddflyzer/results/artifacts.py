@@ -10,14 +10,15 @@ from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
-from hddflyzer.utils.naming import is_descriptor_evidence_path
 from hddflyzer.io.readers import (
-    is_intrinsic_feature_path, read_feature_path, _validate_derived_path,
+    _validate_derived_path,
+    is_intrinsic_feature_path,
+    read_feature_path,
 )
-
+from hddflyzer.utils.naming import is_descriptor_evidence_path
 
 KIND_MOLECULE_REGISTRY = "molecule_registry"
 KIND_DESCRIPTOR_TABLE = "descriptor_table"

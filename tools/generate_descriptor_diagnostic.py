@@ -5,14 +5,13 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 from hddflyzer.chem.descriptors.diagnostics import (
     build_increment03_diagnostic_report,
     diagnostic_report_json,
 )
-
 
 DEFAULT_OUTPUT = Path("artifacts/descriptor_engine_diagnostic.json")
 

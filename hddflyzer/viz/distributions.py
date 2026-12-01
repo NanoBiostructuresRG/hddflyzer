@@ -16,17 +16,17 @@ Usage
 
 import os
 import sys
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 import seaborn as sns
-from typing import List, Optional
 
 from hddflyzer.config import get_path
 from hddflyzer.io import resolve_features_csv
 from hddflyzer.io.readers import read_feature_path
 from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.viz.colors import anabook_palette_8, TAG_COLORS
+from hddflyzer.viz.colors import TAG_COLORS, anabook_palette_8
 
 # ============================================================
 # CONFIG
@@ -95,8 +95,8 @@ def _clean_series(s: pd.Series,
 
 
 def build_long_df(
-    tags: List[str],
-    features: List[str],
+    tags: list[str],
+    features: list[str],
     allow_pickle: bool = False,
 ) -> pd.DataFrame:
     rows = []
@@ -142,14 +142,14 @@ def save_stats(df_long: pd.DataFrame, out_dir: str) -> None:
 
 def plot_violin(df_long: pd.DataFrame,
                 feature: str,
-                out_dir: str) -> Optional[str]:
+                out_dir: str) -> str | None:
     sub = df_long[df_long["Feature"] == feature].copy()
     if sub.empty:
         return None
 
     sns.set_style("whitegrid")
     sns.set_context("talk")
-    fig, ax = plt.subplots(figsize=(10, 6))
+    _fig, ax = plt.subplots(figsize=(10, 6))
 
     order = (sub.groupby("Tag")["Value"]
                .median()
@@ -191,7 +191,7 @@ def plot_violin(df_long: pd.DataFrame,
 
 def plot_split_violin(df_long: pd.DataFrame,
                       feature: str,
-                      out_dir: str) -> Optional[str]:
+                      out_dir: str) -> str | None:
     sub  = df_long[df_long["Feature"] == feature].copy()
     tags = sub["Tag"].unique().tolist()
     if sub.empty or len(tags) != 2:
@@ -203,7 +203,7 @@ def plot_split_violin(df_long: pd.DataFrame,
 
     sns.set_style("whitegrid")
     sns.set_context("talk")
-    fig, ax = plt.subplots(figsize=(10, 6))
+    _fig, ax = plt.subplots(figsize=(10, 6))
 
     sns.violinplot(data=sub, x="Value", y="Tag",
                    hue="Tag", split=True,
@@ -236,7 +236,7 @@ def plot_kde(df_long: pd.DataFrame,
              out_dir: str,
              bw_adjust: float = 1.0,
              fill: bool = False,
-             tag_order: Optional[List[str]] = None) -> Optional[str]:
+             tag_order: list[str] | None = None) -> str | None:
     sub  = df_long[df_long["Feature"] == feature].copy()
     if sub.empty:
         return None
@@ -252,7 +252,7 @@ def plot_kde(df_long: pd.DataFrame,
 
     sns.set_style("white")
     sns.set_context("talk")
-    fig, ax = plt.subplots(figsize=(9, 7))
+    _fig, ax = plt.subplots(figsize=(9, 7))
 
     for i, tag in enumerate(order):
         s = sub.loc[sub["Tag"] == tag, "Value"].dropna().astype(float)
@@ -288,8 +288,8 @@ def plot_kde(df_long: pd.DataFrame,
 # PIPELINE
 # ============================================================
 
-def run(tags: List[str],
-        features: Optional[List[str]] = None,
+def run(tags: list[str],
+        features: list[str] | None = None,
         bw_adjust: float = 1.0) -> bool:
     features  = features or DEFAULT_FEATURES
     tags_key  = "_".join(tags)

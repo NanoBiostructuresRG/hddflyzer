@@ -4,15 +4,19 @@
 
 from __future__ import annotations
 
-from collections import Counter
 import hashlib
 import json
-from typing import Iterable
+from collections import Counter
+from collections.abc import Iterable
 
-from .engine import DescriptorEngine, DescriptorResultStatus, ExecutionMode, MoleculeInput
+from .engine import (
+    DescriptorEngine,
+    DescriptorResultStatus,
+    ExecutionMode,
+    MoleculeInput,
+)
 from .full_catalog import FullCatalogReconciliation, build_full_catalog_reconciliation
 from .profiles import ProfileStatus, build_complete_rdkit_profile, make_custom_profile
-
 
 DIAGNOSTIC_REPORT_SCHEMA_VERSION = "1.2"
 DIAGNOSTIC_PANEL = (

@@ -2,7 +2,6 @@
 
 """Focused evidence for D06-BCUT-01 revision 1."""
 
-from dataclasses import dataclass
 import json
 from types import SimpleNamespace
 
@@ -33,7 +32,6 @@ from hddflyzer.chem.descriptors.descriptor_diagnostics import (
     SharedBCUTProbe,
     diagnose_bcut_descriptors,
 )
-
 
 TARGET_IDS = (
     "BCUT2D_MWHI",

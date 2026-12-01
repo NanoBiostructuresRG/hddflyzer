@@ -14,7 +14,6 @@ Usage
 import json
 import os
 import sys
-from typing import Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
@@ -22,9 +21,6 @@ from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
 from hddflyzer.config import get_path
-from hddflyzer.io import update_manifest
-from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.utils.descriptors import categorize_descriptors, get_zero_variance_descriptors
 from hddflyzer.dimred.pca_utils import (
     coerce_numeric,
     intersect_columns,
@@ -32,9 +28,15 @@ from hddflyzer.dimred.pca_utils import (
     normalize_column_list,
     normalize_columns,
 )
+from hddflyzer.io import update_manifest
+from hddflyzer.utils.descriptors import (
+    categorize_descriptors,
+    get_zero_variance_descriptors,
+)
+from hddflyzer.utils.naming import sanitize_tag
 
 
-def _load_meta(tag: str) -> Dict:
+def _load_meta(tag: str) -> dict:
     path = get_path("pca", tag, "pca_metadata.json")
     if not os.path.isfile(path):
         raise FileNotFoundError(
@@ -50,9 +52,9 @@ def run_joint_pca(
     df_b: pd.DataFrame,
     tag_a: str,
     tag_b: str,
-    cols_space: List[str],
+    cols_space: list[str],
     n_components: int = 2,
-) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Dict]:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
     """
     Train a single PCA on A + B using the given columns.
 
@@ -114,8 +116,8 @@ def run_joint_pca(
     meta = {
         "tags": {"A": tag_a, "B": tag_b},
         "n_samples": {
-            "A": int(len(data_a)),
-            "B": int(len(data_b)),
+            "A": len(data_a),
+            "B": len(data_b),
             "total": int(len(data_a) + len(data_b)),
         },
         "used_columns": used_cols,
@@ -134,8 +136,8 @@ def save_joint_outputs(
     coords_joint: pd.DataFrame,
     coords_a: pd.DataFrame,
     coords_b: pd.DataFrame,
-    meta: Dict,
-) -> List[str]:
+    meta: dict,
+) -> list[str]:
     """Save joint PCA outputs and return generated file paths."""
     os.makedirs(out_dir, exist_ok=True)
     joint_path = os.path.join(out_dir, f"joint_pca_coordinates_{pair_tag}.csv")
@@ -153,7 +155,7 @@ def save_joint_outputs(
     return [joint_path, a_path, b_path, meta_path]
 
 
-def _validated_pca_selection(df: pd.DataFrame, meta: Dict, tag: str) -> tuple[list[str], list[str]]:
+def _validated_pca_selection(df: pd.DataFrame, meta: dict, tag: str) -> tuple[list[str], list[str]]:
     """Check the historical selection against the current matrix schema.
 
     This checks compatibility, not provenance of previously fitted PCA scores.

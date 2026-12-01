@@ -4,13 +4,12 @@
 
 import json
 import os
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
-from typing import Iterable
 
 from hddflyzer.config import get_dataset_path
 from hddflyzer.utils.naming import is_descriptor_evidence_path, validate_tag
-
 
 CANONICAL_WORKFLOW = ["registry", "chem", "dimred", "viz", "metadata/results"]
 WORKFLOW_SUMMARY_FILENAME = "workflow_summary.md"
@@ -195,8 +194,10 @@ def _render_workflow_summary(manifest: dict) -> str:
         "",
         "- `manifest.json`",
         "",
-        "Reconstruction details live in manifest operations, operation "
-        "metadata, and current_outputs.",
+        (
+            "Reconstruction details live in manifest operations, operation "
+            "metadata, and current_outputs."
+        ),
         "",
     ])
     return "\n".join(lines)

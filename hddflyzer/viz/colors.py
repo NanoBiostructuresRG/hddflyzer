@@ -10,8 +10,8 @@ anabook_palette_16 : 16-color extended palette
 husl_palette       : 8 vibrant equidistant scientific colors (HUSL)
 """
 
-import seaborn as sns
 import matplotlib.colors as mcolors
+import seaborn as sns
 
 # AnaBook Palette — 8 colors
 anabook_palette_8 = [

@@ -4,12 +4,11 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 import hashlib
 import json
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
-
 
 FIXTURE_PATH = Path(__file__).with_name("data") / "descriptor_regression.json"
 

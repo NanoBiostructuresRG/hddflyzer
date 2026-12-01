@@ -6,6 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from hddflyzer.utils.columns import (
+    find_id_column,
+    find_smiles_column,
+)
 from hddflyzer.utils.descriptors import (
     ALL_BASE,
     CONSTITUTIONAL,
@@ -18,12 +22,7 @@ from hddflyzer.utils.descriptors import (
     get_zero_variance_descriptors,
     strength_label,
 )
-from hddflyzer.utils.columns import (
-    find_id_column,
-    find_smiles_column,
-)
 from hddflyzer.utils.naming import sanitize_tag, validate_tag
-
 
 # ============================================================
 # columns.py / naming.py

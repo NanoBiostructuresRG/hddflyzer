@@ -3,10 +3,10 @@
 """Public report and strict serialization tests for descriptor diagnostics."""
 
 import builtins
-from collections import Counter
-from dataclasses import replace
 import hashlib
 import json
+from collections import Counter
+from dataclasses import replace
 
 import pytest
 
@@ -34,7 +34,6 @@ from hddflyzer.chem.descriptors.descriptor_diagnostics import (
     SharedBCUTProbe,
     SharedChargeProbe,
 )
-
 
 CHARGE_ID = "MinPartialCharge"
 BCUT_ID = "BCUT2D_MWHI"
@@ -411,7 +410,7 @@ def test_serialization_never_recalculates_probes_or_writes(monkeypatch):
 
     report.to_dict()
     report.canonical_json()
-    report.canonical_content_sha256
+    _ = report.canonical_content_sha256
 
     assert write_attempts == []
     assert (scalar_calls, probe_calls, batch_calls) == expected_counts

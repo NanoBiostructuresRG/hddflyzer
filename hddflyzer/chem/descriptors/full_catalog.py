@@ -15,10 +15,10 @@ non-executable proposal, not a calculation engine or a scientific approval.
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass
 import hashlib
 import json
+from collections import Counter
+from dataclasses import dataclass
 
 from .catalog import DescriptorCatalog
 from .legacy import (
@@ -44,7 +44,6 @@ from .providers import (
     discover_rdkit_inventory,
     inspect_provider_parameter_evidence,
 )
-
 
 EXPANSION_SCHEMA_VERSION = "1.1"
 

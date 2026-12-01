@@ -2,22 +2,22 @@
 
 """Integration and regression evidence for the Increment 03 diagnostic panel."""
 
-from copy import deepcopy
-from dataclasses import replace
 import hashlib
 import json
 import math
 import platform
+from copy import deepcopy
+from dataclasses import replace
 
 import pytest
 from rdkit import Chem, rdBase
 from rdkit.Chem import Descriptors
 
 from hddflyzer.chem.descriptors import (
+    DIAGNOSTIC_PANEL,
     DescriptorCatalog,
     DescriptorEngine,
     DescriptorResultStatus,
-    DIAGNOSTIC_PANEL,
     ExecutionMode,
     ProfileProvenanceError,
     ProfileStatus,
@@ -28,7 +28,7 @@ from hddflyzer.chem.descriptors import (
 )
 from hddflyzer.chem.descriptors.diagnostics import diagnostic_report_json
 from hddflyzer.version import __version__ as hddflyzer_version
-from tests.descriptor_regression import (canonical_json_sha256, load_reference_documents)
+from tests.descriptor_regression import canonical_json_sha256, load_reference_documents
 
 
 @pytest.fixture(scope="module")

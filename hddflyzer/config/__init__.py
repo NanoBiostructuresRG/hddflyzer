@@ -9,24 +9,23 @@ used by the stats and analysis modules.
 
 import json
 import os
-from typing import Dict, List, Optional, Tuple
 
 _CONFIG_PATH = os.path.join(os.path.dirname(__file__), "descriptor_config.json")
 
 # Excluded by default from BASE correlation/stats analysis.
 # Fingerprints and MCS are dyadic reference features stored separately under
 # features/reference/, not intrinsic molecular descriptors.
-EXCLUDED_CATEGORIES: List[str] = ["Fingerprints", "MCS", "Hybrid", "HDDF"]
+EXCLUDED_CATEGORIES: list[str] = ["Fingerprints", "MCS", "Hybrid", "HDDF"]
 
 # Individual descriptors excluded regardless of category
-EXCLUDED_DESCRIPTORS: List[str] = ["SMR_VSA2"]
+EXCLUDED_DESCRIPTORS: list[str] = ["SMR_VSA2"]
 
 
 def load_descriptor_config(
     path: str = _CONFIG_PATH,
-    excluded_categories: Optional[List[str]] = None,
-    excluded_descriptors: Optional[List[str]] = None,
-) -> Tuple[List[str], Dict[str, str]]:
+    excluded_categories: list[str] | None = None,
+    excluded_descriptors: list[str] | None = None,
+) -> tuple[list[str], dict[str, str]]:
     """
     Load descriptor definitions from the JSON config file.
 
@@ -82,7 +81,7 @@ def load_descriptor_config(
         print("[ERROR] 'names' key missing or malformed in descriptor config.")
         raise ValueError("'names' key missing or malformed in descriptor config.")
 
-    columns: List[str] = []
+    columns: list[str] = []
     for cat_name, feats in categories.items():
         if cat_name in exc_cats:
             continue
@@ -113,12 +112,26 @@ BASE_COLUMNS, BASE_NAMES = load_descriptor_config()
 
 # Settings
 from hddflyzer.config.settings import (
-    RESULTS_DIR,
-    DATA_DIR,
-    ARTIFACTS_DIR,
-    FEATURES_DIR,
-    get_dataset_path,
-    get_path,
-    get_artifacts_path,
-    get_features_path,
+    ARTIFACTS_DIR as ARTIFACTS_DIR,
+)
+from hddflyzer.config.settings import (
+    DATA_DIR as DATA_DIR,
+)
+from hddflyzer.config.settings import (
+    FEATURES_DIR as FEATURES_DIR,
+)
+from hddflyzer.config.settings import (
+    RESULTS_DIR as RESULTS_DIR,
+)
+from hddflyzer.config.settings import (
+    get_artifacts_path as get_artifacts_path,
+)
+from hddflyzer.config.settings import (
+    get_dataset_path as get_dataset_path,
+)
+from hddflyzer.config.settings import (
+    get_features_path as get_features_path,
+)
+from hddflyzer.config.settings import (
+    get_path as get_path,
 )

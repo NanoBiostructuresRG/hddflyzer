@@ -29,7 +29,6 @@ from hddflyzer.chem.descriptors.descriptor_diagnostics import (
 )
 from hddflyzer.chem.descriptors.engine import BatchResult, ExecutionContext
 
-
 CHARGE_ID = "MinPartialCharge"
 BCUT_ID = "BCUT2D_MWHI"
 OTHER_ID = "FixtureScalar"
