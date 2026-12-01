@@ -249,8 +249,8 @@ def _clean_legacy_outputs(output_dir: str, patterns: List[str]) -> None:
 
 def run_features(
     tag: str,
-    n_neighbors_list: List[int] = None,
-    min_dist_list: List[float] = None,
+    n_neighbors_list: Optional[List[int]] = None,
+    min_dist_list: Optional[List[float]] = None,
     seed: int = UMAP_RANDOM_STATE,
     min_samples: int = 10,
     compute_separate: bool = True,
@@ -273,8 +273,8 @@ def run_features(
 
     try:
         df = _load_dataset(tag)
-    except FileNotFoundError as e:
-        print(f"[ERROR] {e}")
+    except FileNotFoundError as exc:
+        print(f"[ERROR] {exc}")
         return False
 
     # Descriptor selection
@@ -327,7 +327,7 @@ def run_features(
 
     # Cache results
     cache = {}
-    param_combos = []
+    param_combos: List[Dict[str, int | float]] = []
     for nn_safe in unique_nn:
         for min_dist in min_dist_list:
             key = (nn_safe, min_dist)
@@ -440,8 +440,8 @@ def run_features(
 
 def run_tanimoto(
     tag: str,
-    n_neighbors_list: List[int] = None,
-    min_dist_list: List[float] = None,
+    n_neighbors_list: Optional[List[int]] = None,
+    min_dist_list: Optional[List[float]] = None,
     seed: int = UMAP_RANDOM_STATE,
     min_samples: int = 10,
 ) -> bool:
@@ -542,8 +542,8 @@ def run_tanimoto(
 
 def run_pruning(
     tag: str,
-    n_neighbors_list: List[int] = None,
-    min_dist_list: List[float] = None,
+    n_neighbors_list: Optional[List[int]] = None,
+    min_dist_list: Optional[List[float]] = None,
     seed: int = UMAP_RANDOM_STATE,
     min_samples: int = 10,
 ) -> bool:
