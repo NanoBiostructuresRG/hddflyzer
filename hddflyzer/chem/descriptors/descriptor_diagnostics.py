@@ -840,6 +840,16 @@ class SharedBCUTProbe:
         }
 
 
+def _has_accredited_bcut_vector_overload(documentation: str) -> bool:
+    """Return whether documentation exposes an accredited list overload."""
+
+    accredited_vector_overloads = (
+        "BCUT2D( (rdkit.Chem.rdchem.Mol)mol) -> list",
+        "BCUT2D( (Mol)mol) -> list",
+    )
+    return any(overload in documentation for overload in accredited_vector_overloads)
+
+
 def _verify_bcut_provider() -> tuple[dict[str, object] | None, str | None]:
     if rdBase.rdkitVersion != _ACCREDITED_RDKIT_VERSION:
         return None, (
@@ -910,11 +920,7 @@ def _verify_bcut_provider() -> tuple[dict[str, object] | None, str | None]:
         return None, "call_desc math binding differs"
 
     vector_doc = rdMolDescriptors.BCUT2D.__doc__ or ""
-    accredited_vector_overloads = (
-        "BCUT2D( (rdkit.Chem.rdchem.Mol)mol) -> list",
-        "BCUT2D( (Mol)mol) -> list",
-    )
-    if not any(overload in vector_doc for overload in accredited_vector_overloads):
+    if not _has_accredited_bcut_vector_overload(vector_doc):
         return None, "Documented default BCUT2D vector overload is unverified"
     charge_doc = rdPartialCharges.ComputeGasteigerCharges.__doc__ or ""
     if "nIter=12" not in charge_doc or "throwOnParamFailure=False" not in charge_doc:

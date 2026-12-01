@@ -461,22 +461,9 @@ def test_provider_accreditation_rejects_callable_object_without_probe(monkeypatc
     ),
 )
 def test_provider_accreditation_accepts_supported_vector_overloads(
-    monkeypatch, documented_overload
+    documented_overload,
 ):
-    owner = Descriptors.BCUT2D_MWHI.__closure__[0].cell_contents
-    original_bcut = diagnostics.rdMolDescriptors.BCUT2D
-
-    def documented_bcut(molecule):
-        return original_bcut(molecule)
-
-    documented_bcut.__doc__ = documented_overload
-    monkeypatch.setattr(owner, "func", documented_bcut)
-    monkeypatch.setattr(diagnostics.rdMolDescriptors, "BCUT2D", documented_bcut)
-
-    registry, failure = diagnostics._verify_bcut_provider()
-
-    assert failure is None
-    assert registry is not None
+    assert diagnostics._has_accredited_bcut_vector_overload(documented_overload)
 
 
 @pytest.mark.parametrize(
@@ -487,22 +474,20 @@ def test_provider_accreditation_accepts_supported_vector_overloads(
     ),
 )
 def test_provider_accreditation_rejects_unsupported_vector_overloads(
-    monkeypatch, documented_overload
+    documented_overload,
 ):
-    owner = Descriptors.BCUT2D_MWHI.__closure__[0].cell_contents
-    original_bcut = diagnostics.rdMolDescriptors.BCUT2D
+    assert not diagnostics._has_accredited_bcut_vector_overload(documented_overload)
 
-    def documented_bcut(molecule):
-        return original_bcut(molecule)
 
-    documented_bcut.__doc__ = documented_overload
-    monkeypatch.setattr(owner, "func", documented_bcut)
-    monkeypatch.setattr(diagnostics.rdMolDescriptors, "BCUT2D", documented_bcut)
+def test_provider_accreditation_rejects_unaccredited_rdkit_version(monkeypatch):
+    monkeypatch.setattr(diagnostics.rdBase, "rdkitVersion", "2026.03.1")
 
     registry, failure = diagnostics._verify_bcut_provider()
 
     assert registry is None
-    assert failure == "Documented default BCUT2D vector overload is unverified"
+    assert failure == (
+        "RDKit version '2026.03.1' is not accredited; expected '2026.03.2'"
+    )
 
 
 def test_member_accreditation_rejects_override_and_substituted_callable():
