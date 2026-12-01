@@ -341,7 +341,7 @@ class MoleculeResult:
         )
 
     def to_dict(self, *, include_context: bool = True) -> dict[str, object]:
-        document = {
+        document: dict[str, object] = {
             "identifier": self.identifier,
             "raw_smiles": self.raw_smiles,
             "raw_input_type": self.raw_input_type,
@@ -882,8 +882,11 @@ class DescriptorEngine:
                 return blocked
         definition: DescriptorDefinition = item.definition
         parameters = materialize_parameters(item.parameters)
+        calculator = definition.calculator
         try:
-            value = definition.calculator(Chem.Mol(molecule), **parameters)
+            if calculator is None:
+                raise TypeError("'NoneType' object is not callable")
+            value = calculator(Chem.Mol(molecule), **parameters)
         except Exception as exc:
             return _base_result(
                 item,
@@ -931,12 +934,14 @@ class DescriptorEngine:
         for molecule_input in inputs:
             parsed = _parse_molecule(molecule_input.smiles)
             if parsed.molecule is None:
+                invalid_reason = parsed.invalid_reason
+                assert invalid_reason is not None
                 descriptors = tuple(
                     _base_result(
                         item,
                         descriptor_context.provider_parameter_evidence,
                         status=DescriptorResultStatus.INVALID_MOLECULE,
-                        reason=parsed.invalid_reason,
+                        reason=invalid_reason,
                     )
                     for item, descriptor_context in zip(
                         resolved.descriptors, context.descriptors
@@ -949,7 +954,7 @@ class DescriptorEngine:
                         raw_input_type=parsed.raw_input_type,
                         canonical_isomeric_smiles=None,
                         valid=False,
-                        invalid_reason=parsed.invalid_reason,
+                        invalid_reason=invalid_reason,
                         invalid_detail=parsed.invalid_detail,
                         atom_count=None,
                         fragment_count=None,
