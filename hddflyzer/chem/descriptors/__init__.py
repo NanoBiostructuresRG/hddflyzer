@@ -66,6 +66,10 @@ from .diagnostics import (
     build_increment03_diagnostic_report,
     diagnostic_report_json,
 )
+from .descriptor_diagnostics import (
+    DescriptorDiagnosticReport,
+    analyze_descriptor_diagnostics,
+)
 from .model import (
     AvailabilityStatus,
     DependencyRelationship,
@@ -118,6 +122,7 @@ __all__ = [
     "DescriptorCatalog",
     "DescriptorCatalogError",
     "DescriptorDefinition",
+    "DescriptorDiagnosticReport",
     "DescriptorFacets",
     "DescriptorEngine",
     "DescriptorEngineError",
@@ -164,6 +169,7 @@ __all__ = [
     "SupportStatus",
     "UnknownDescriptorError",
     "UnsupportedProfileError",
+    "analyze_descriptor_diagnostics",
     "build_complete_rdkit_profile",
     "build_full_catalog",
     "build_full_catalog_reconciliation",

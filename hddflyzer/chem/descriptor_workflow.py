@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections import Counter
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -367,6 +368,154 @@ def _complete(batch: BatchResult) -> bool:
     )
 
 
+def _strict_charge_gate_passes(
+    batch: BatchResult,
+    evidence,
+    probes,
+    charge_descriptor_ids: tuple[str, ...],
+    execution_context_sha256: str,
+    engine_batch_sha256: str,
+) -> bool:
+    """Validate in-memory charge evidence without changing the strict batch."""
+
+    from .descriptors.descriptor_diagnostics import EvidenceStatus, _replay_values
+
+    selected_positions = tuple(
+        position
+        for position, item in enumerate(batch.resolved_profile.descriptors)
+        if item.definition.identifier in charge_descriptor_ids
+    )
+    expected = tuple(
+        (molecule_position, descriptor_position, molecule, molecule.descriptors[descriptor_position])
+        for molecule_position, molecule in enumerate(batch.molecules)
+        for descriptor_position in selected_positions
+    )
+    if len(evidence) != len(expected) or len(probes) != len(batch.molecules):
+        return False
+    probe_ids = tuple(probe.probe_id for probe in probes)
+    if len(set(probe_ids)) != len(probe_ids):
+        return False
+    probe_by_id = {probe.probe_id: probe for probe in probes}
+    molecule_links = {}
+
+    for item, (molecule_position, descriptor_position, molecule, cell) in zip(
+        evidence, expected
+    ):
+        evaluations = item.rule_evaluations
+        if not (
+            item.molecule_id == molecule.identifier
+            and item.molecule_position == molecule_position
+            and item.descriptor_position == descriptor_position
+            and item.descriptor_result is cell
+            and item.execution_context_sha256 == execution_context_sha256
+            and item.engine_batch_sha256 == engine_batch_sha256
+            and len(evaluations) == 1
+        ):
+            return False
+        evaluation = evaluations[0]
+        if not (
+            evaluation.rule_id == "D06-CHG-01"
+            and evaluation.rule_revision == "1"
+            and evaluation.evidence_status is EvidenceStatus.NOT_TRIGGERED
+            and isinstance(evaluation.shared_probe_id, str)
+            and evaluation.shared_probe_id in probe_by_id
+        ):
+            return False
+        probe = probe_by_id[evaluation.shared_probe_id]
+        if molecule_position in molecule_links:
+            if molecule_links[molecule_position] != probe.probe_id:
+                return False
+        else:
+            if not (
+                probe.molecule_position == molecule_position
+                and probe.molecule_id == molecule.identifier
+                and probe.error is None
+                and len(probe.observations) == molecule.atom_count
+                and tuple(observation.atom_position for observation in probe.observations)
+                == tuple(range(molecule.atom_count))
+                and all(
+                    observation.kind.value == "finite"
+                    and type(observation.atomic_number) is int
+                    and observation.atomic_number > 0
+                    and type(observation.value) in (int, float)
+                    and math.isfinite(observation.value)
+                    and observation.error_detail is None
+                    for observation in probe.observations
+                )
+                and tuple(replay.descriptor_id for replay in probe.replay_values)
+                == charge_descriptor_ids
+                and all(
+                    replay.kind.value == "finite"
+                    and type(replay.value) in (int, float)
+                    and math.isfinite(replay.value)
+                    for replay in probe.replay_values
+                )
+            ):
+                return False
+            if _replay_values(tuple(observation.value for observation in probe.observations)) != probe.replay_values:
+                return False
+            molecule_links[molecule_position] = probe.probe_id
+        replay = next(
+            entry
+            for entry in probe.replay_values
+            if entry.descriptor_id == cell.descriptor_id
+        )
+        if replay.value != cell.value:
+            return False
+
+    return set(molecule_links.values()) == set(probe_ids)
+
+
+def _strict_charge_gate_document(
+    batch: BatchResult,
+    inputs: tuple[MoleculeInput, ...],
+) -> dict[str, object] | None:
+    """Collect the approved charge gate once for an eligible strict batch."""
+
+    from .descriptors.descriptor_diagnostics import (
+        PARTIAL_CHARGE_RULE,
+        _collect_partial_charge_diagnostics,
+    )
+
+    charge_descriptor_ids = PARTIAL_CHARGE_RULE.descriptor_ids
+    selected_positions = tuple(
+        position
+        for position, item in enumerate(batch.resolved_profile.descriptors)
+        if item.definition.identifier in charge_descriptor_ids
+    )
+    if not selected_positions:
+        return None
+    execution_context_sha256 = batch.context.canonical_sha256
+    engine_batch_sha256 = batch.canonical_sha256
+    all_evidence, probes = _collect_partial_charge_diagnostics(
+        batch,
+        inputs,
+        execution_context_sha256,
+        engine_batch_sha256,
+    )
+    charge_evidence = tuple(
+        item for item in all_evidence if item.descriptor_position in selected_positions
+    )
+    passed = _strict_charge_gate_passes(
+        batch,
+        charge_evidence,
+        probes,
+        charge_descriptor_ids,
+        execution_context_sha256,
+        engine_batch_sha256,
+    )
+    return {
+        "schema_version": "1.0",
+        "rule_id": PARTIAL_CHARGE_RULE.rule_id,
+        "rule_revision": PARTIAL_CHARGE_RULE.revision,
+        "decision": "passed" if passed else "blocked",
+        "engine_batch_sha256": engine_batch_sha256,
+        "execution_context_sha256": execution_context_sha256,
+        "cell_evidence": [item.to_dict() for item in charge_evidence],
+        "charge_probes": [probe.to_dict() for probe in probes],
+    }
+
+
 def _artifact_document(
     batch: BatchResult,
     registry_audit: dict[str, object],
@@ -376,8 +525,9 @@ def _artifact_document(
     consumer_ready: bool,
     profile_file_sha256: str | None,
     csv_sha256: str,
+    strict_charge_gate: dict[str, object] | None = None,
 ) -> dict[str, object]:
-    return {
+    document = {
         "schema_version": WORKFLOW_SCHEMA_VERSION,
         "artifact_type": "hddflyzer_descriptor_calculation",
         "artifact_status": artifact_status,
@@ -397,6 +547,9 @@ def _artifact_document(
         },
         "engine_result": batch.to_dict(),
     }
+    if strict_charge_gate is not None:
+        document["strict_charge_gate"] = strict_charge_gate
+    return document
 
 
 def _write_staged_artifacts(
@@ -408,6 +561,7 @@ def _write_staged_artifacts(
     consumer_ready: bool,
     profile_file_sha256: str | None,
     save_pickle: bool,
+    strict_charge_gate: dict[str, object] | None = None,
 ) -> tuple[dict[str, Path], dict[str, object]]:
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=False)
@@ -424,6 +578,7 @@ def _write_staged_artifacts(
         consumer_ready=consumer_ready,
         profile_file_sha256=profile_file_sha256,
         csv_sha256=csv_sha256,
+        strict_charge_gate=strict_charge_gate,
     )
     result_path = directory / RESULTS_FILENAME
     _strict_json(result_path, result_document)
@@ -714,9 +869,17 @@ def _run_resolved_descriptor_workflow(
         ))
         shutil.rmtree(staged_dir)
         complete = _complete(batch)
+        strict_charge_gate = None
+        if complete and not diagnostic:
+            strict_charge_gate = _strict_charge_gate_document(batch, tuple(inputs))
+        charge_gate_blocked = (
+            strict_charge_gate is not None
+            and strict_charge_gate["decision"] != "passed"
+        )
         artifact_status = (
             "diagnostic_complete" if diagnostic and complete
             else "diagnostic_partial" if diagnostic
+            else "failed_diagnostic_gate" if charge_gate_blocked
             else "complete" if complete
             else "failed_incomplete"
         )
@@ -725,9 +888,10 @@ def _run_resolved_descriptor_workflow(
             batch,
             registry_audit,
             artifact_status=artifact_status,
-            consumer_ready=bool(complete and not diagnostic),
+            consumer_ready=bool(complete and not diagnostic and not charge_gate_blocked),
             profile_file_sha256=profile_file_sha256,
             save_pickle=save_pickle,
+            strict_charge_gate=strict_charge_gate,
         )
         if diagnostic:
             target = _publish_segregated(
@@ -756,6 +920,22 @@ def _run_resolved_descriptor_workflow(
             )
             print(f"[ERROR] Strict calculation is incomplete; evidence retained: {target}")
             print(f"        Status counts: {batch.status_counts}")
+            return False
+        if charge_gate_blocked:
+            target = _publish_segregated(
+                features_dir,
+                staged_dir,
+                batch,
+                "failed",
+                registry_audit["canonical_sha256"],
+            )
+            _mark_noncurrent_strict_attempt(
+                features_dir,
+                batch,
+                status="failed_diagnostic_gate",
+                evidence_path=target.relative_to(features_dir).as_posix(),
+            )
+            print(f"[ERROR] Strict charge diagnostic gate blocked publication: {target}")
             return False
         status_path = staged_dir / ATTEMPT_STATUS_FILENAME
         _strict_json(status_path, {

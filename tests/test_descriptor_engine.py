@@ -8,7 +8,8 @@ import json
 
 import numpy as np
 import pytest
-from rdkit import Chem
+from rdkit import Chem, rdBase
+from rdkit.Chem import Descriptors
 
 from hddflyzer.chem.descriptors import (
     AvailabilityStatus,
@@ -368,10 +369,29 @@ def test_finite_extreme_float_is_preserved():
     assert cell.value == np.finfo(np.float64).max
 
 
-def test_finite_provider_sentinel_remains_a_calculated_value():
-    cell = _cell(lambda molecule: -999.0)
+@pytest.mark.skipif(
+    rdBase.rdkitVersion != "2026.03.2",
+    reason="Provider-specific evidence requires RDKit 2026.03.2",
+)
+def test_direct_rdkit_empty_charge_initializers():
+    assert rdBase.rdkitVersion == "2026.03.2"
+    empty = Chem.MolFromSmiles("")
+
+    assert empty is not None
+    assert empty.GetNumAtoms() == 0
+    assert Descriptors.MinPartialCharge(Chem.Mol(empty)) == 500.0
+    assert Descriptors.MaxPartialCharge(Chem.Mol(empty)) == -500.0
+    assert Descriptors.MinAbsPartialCharge(Chem.Mol(empty)) == 500.0
+    assert Descriptors.MaxAbsPartialCharge(Chem.Mol(empty)) == 500.0
+
+
+@pytest.mark.parametrize("value", [-999.0, 500.0, -500.0])
+def test_finite_provider_sentinel_remains_a_calculated_value(value):
+    cell = _cell(lambda molecule: value)
+
     assert cell.status is DescriptorResultStatus.CALCULATED
-    assert cell.value == -999.0
+    assert cell.value == value
+    assert cell.invocation_attempted is True
 
 
 def test_parameters_are_explicit_fresh_and_defaults_are_provider_owned():
@@ -745,6 +765,8 @@ def test_invalid_inputs_produce_fixed_invalid_molecule_cells(smiles, reason):
     assert result.canonical_isomeric_smiles is None
     assert result.descriptors[0].status is DescriptorResultStatus.INVALID_MOLECULE
     assert result.descriptors[0].reason is reason
+    assert result.descriptors[0].value is None
+    assert result.descriptors[0].invocation_attempted is False
     assert calls == []
 
 
@@ -758,14 +780,22 @@ def test_surrounding_ascii_spaces_are_accepted_without_changing_raw_input():
     assert result.descriptors[0].value == 3
 
 
-def test_zero_atom_molecule_is_invalid(monkeypatch):
+@pytest.mark.parametrize("mode", [ExecutionMode.STRICT, ExecutionMode.DIAGNOSTIC])
+def test_zero_atom_molecule_is_invalid(monkeypatch, mode):
+    calls = []
     monkeypatch.setattr(Chem, "MolFromSmiles", lambda value, parser: Chem.Mol())
-    engine, profile = _one(lambda molecule: 1)
+    engine, profile = _one(lambda molecule: calls.append(molecule) or 1)
 
-    result = engine.calculate_molecule("empty", "fixture", profile)
+    result = engine.calculate_molecule("empty", "fixture", profile, mode=mode)
+    cell = result.descriptors[0]
 
+    assert result.valid is False
     assert result.invalid_reason is DescriptorReason.ZERO_ATOM_MOLECULE
-    assert result.descriptors[0].status is DescriptorResultStatus.INVALID_MOLECULE
+    assert cell.status is DescriptorResultStatus.INVALID_MOLECULE
+    assert cell.reason is DescriptorReason.ZERO_ATOM_MOLECULE
+    assert cell.value is None
+    assert cell.invocation_attempted is False
+    assert calls == []
 
 
 def test_sanitization_exception_is_invalid_molecule(monkeypatch):

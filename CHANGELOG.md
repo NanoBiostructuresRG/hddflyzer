@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- Added a public, in-memory causal descriptor-diagnostic report API with
+  registered partial-charge and BCUT2D evidence rules.
+
+### Changed
+
+- Strict normal publication now requires complete linked `not_triggered`
+  evidence for selected RDKit partial-charge extrema; blocked evidence is
+  retained separately and cannot make an older matrix current.
+
+---
+
 ## [0.1.5] - 2026-06-15
 
 ### Added

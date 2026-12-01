@@ -296,6 +296,53 @@ use; the inherited preparation step may change identifier tokens or remove
 rows. Practical profile and policy examples are in
 [Usage](usage.md#explicit-molecular-descriptor-representations).
 
+### Descriptor diagnostic evidence
+
+`analyze_descriptor_diagnostics(engine, molecules, profile)` is the public
+in-memory causal-diagnostic entry point. It resolves the explicit profile and
+runs one shared `DescriptorEngine` diagnostic batch; the engine result schema
+remains 1.2. Registered collectors reuse that batch and may add shared probes,
+but they do not create another calculation engine or silently select a profile.
+The returned `DescriptorDiagnosticReport` uses report schema 1.0 and ruleset
+version 1.0.
+
+The report retains the engine result, cell-linked evidence, charge and BCUT
+shared probes, registered-rule metadata, environment, profile and catalog
+provenance, coverage, findings, and hashes. `to_dict()` returns a fresh
+strict-JSON-compatible document. `canonical_json()` produces compact,
+key-sorted UTF-8 JSON with non-ASCII text preserved and rejects `NaN` and
+infinities. `canonical_content_sha256` hashes that canonical content excluding
+only the report's own hash field. These serialization methods perform no
+descriptor calculations and write no files.
+
+Each registered rule evaluation has one of five evidence statuses:
+`not_evaluated`, `not_triggered`, `suspected`, `confirmed`, or `unresolved`.
+`not_evaluated` means a registered rule could not be applied to that cell under
+its prerequisites; it is not the same as an uncovered cell, for which no rule
+evaluation exists. `not_triggered` records that an evaluated rule did not
+observe its defined anomaly and does not establish scientific approval.
+Neither a `calculated` result nor zero findings (including empty input) establishes
+scientific approval or absence of anomalies. Inspect coverage for uncovered cells
+and registered evaluations recorded as `not_evaluated`.
+
+Rule `D06-CHG-01` replays the four RDKit partial-charge extrema from one ordered
+atom-charge probe and compares the selected extrema with the existing scalar
+cells, including potentially compromised finite results. Rule `D06-BCUT-01`
+covers the eight existing BCUT2D scalar members. A shared ordinary vector probe
+is attempted only for a molecule with an accredited, invoked `non_finite`
+BCUT2D cell, after checking parser metadata. Accredited invoked finite cells
+are `not_triggered` without triggering a probe; failed prerequisites or other
+ineligible statuses are `not_evaluated`. The strict Gasteiger contrast
+(`nIter=12`, `throwOnParamFailure=True`) is attempted only when the vector
+raises a recognized missing-parameter `ValueError`. Confirmation requires
+matching exception type, message, and element in both calls; otherwise the
+triggered evaluation is `unresolved` as appropriate.
+The rules are accredited only to their recorded RDKit 2026.03.2 source
+bindings; expected source hashes are provenance references, not proof of
+binary identity. The evidence does not create a universal salt or metal policy,
+does not confer scientific approval, does not apply a global plus-or-minus 500
+filter, and does not define another descriptor profile.
+
 ---
 
 ## Reference
@@ -389,6 +436,16 @@ separate molecule-pair semantics and signatures.
 ---
 
 ::: hddflyzer.chem.descriptors.calculate_batch
+
+---
+
+### Descriptor diagnostic evidence
+
+::: hddflyzer.chem.descriptors.DescriptorDiagnosticReport
+
+---
+
+::: hddflyzer.chem.descriptors.analyze_descriptor_diagnostics
 
 ---
 

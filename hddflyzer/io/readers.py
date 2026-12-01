@@ -61,6 +61,158 @@ def _require_contract(condition: bool, message: str) -> None:
         raise FeatureArtifactValidationError(message)
 
 
+def _validate_strict_charge_gate(engine: dict, results: dict) -> None:
+    """Validate persisted charge-gate evidence without provider execution."""
+
+    from hddflyzer.chem.descriptors.descriptor_diagnostics import PARTIAL_CHARGE_RULE, _replay_values
+
+    require = _require_contract
+    charge_ids = PARTIAL_CHARGE_RULE.descriptor_ids
+    members = engine["execution_context"]["profile"]["descriptors"]
+    selected_positions = tuple(
+        position
+        for position, member in enumerate(members)
+        if member["descriptor_id"] in charge_ids
+    )
+    if not selected_positions:
+        return
+
+    gate = results.get("strict_charge_gate")
+    require(
+        isinstance(gate, dict),
+        "Strict charge gate is missing; regenerate this canonical matrix.",
+    )
+    context_hash = engine["execution_context_sha256"]
+    batch_hash = results["engine_result_canonical_sha256"]
+    require(
+        gate.get("schema_version") == "1.0"
+        and gate.get("rule_id") == PARTIAL_CHARGE_RULE.rule_id
+        and gate.get("rule_revision") == PARTIAL_CHARGE_RULE.revision
+        and gate.get("decision") == "passed"
+        and gate.get("execution_context_sha256") == context_hash
+        and gate.get("engine_batch_sha256") == batch_hash,
+        "Strict charge gate identity, decision, or engine fingerprints are invalid.",
+    )
+    evidence = gate.get("cell_evidence")
+    probes = gate.get("charge_probes")
+    expected = tuple(
+        (molecule_position, descriptor_position, molecule, molecule["descriptors"][descriptor_position])
+        for molecule_position, molecule in enumerate(engine["molecules"])
+        for descriptor_position in selected_positions
+    )
+    require(
+        isinstance(evidence, list)
+        and len(evidence) == len(expected)
+        and isinstance(probes, list)
+        and len(probes) == len(engine["molecules"]),
+        "Strict charge gate coverage is missing, duplicated, or excessive.",
+    )
+    require(
+        all(isinstance(probe, dict) for probe in probes),
+        "Strict charge gate probes are malformed.",
+    )
+    probe_ids = [probe.get("probe_id") for probe in probes]
+    require(
+        all(isinstance(probe_id, str) and probe_id for probe_id in probe_ids)
+        and len(set(probe_ids)) == len(probe_ids),
+        "Strict charge gate probe identities are missing or duplicated.",
+    )
+    probe_by_id = dict(zip(probe_ids, probes))
+    molecule_links = {}
+    replay_by_probe = {}
+
+    for item, (molecule_position, descriptor_position, molecule, cell) in zip(
+        evidence, expected
+    ):
+        require(isinstance(item, dict), "Strict charge gate cell evidence is malformed.")
+        evaluations = item.get("rule_evaluations")
+        require(
+            item.get("molecule_id") == molecule["identifier"]
+            and item.get("molecule_position") == molecule_position
+            and item.get("descriptor_position") == descriptor_position
+            and item.get("descriptor_result") == cell
+            and item.get("execution_context_sha256") == context_hash
+            and item.get("engine_batch_sha256") == batch_hash
+            and isinstance(evaluations, list)
+            and len(evaluations) == 1,
+            "Strict charge gate cell identity, ordering, or engine evidence is invalid.",
+        )
+        evaluation = evaluations[0]
+        require(
+            isinstance(evaluation, dict)
+            and evaluation.get("rule_id") == PARTIAL_CHARGE_RULE.rule_id
+            and evaluation.get("rule_revision") == PARTIAL_CHARGE_RULE.revision
+            and evaluation.get("evidence_status") == "not_triggered"
+            and isinstance(evaluation.get("shared_probe_id"), str)
+            and evaluation["shared_probe_id"] in probe_by_id,
+            "Strict charge gate requires exactly one linked not_triggered evaluation per cell.",
+        )
+        probe = probe_by_id[evaluation["shared_probe_id"]]
+        probe_id = probe["probe_id"]
+        if molecule_position in molecule_links:
+            require(
+                molecule_links[molecule_position] == probe_id,
+                "Strict charge gate must link one unique same-molecule probe.",
+            )
+        else:
+            observations = probe.get("observations")
+            replay_values = probe.get("replay_values")
+            require(
+                probe.get("molecule_position") == molecule_position
+                and probe.get("molecule_id") == molecule["identifier"]
+                and probe.get("error") is None
+                and isinstance(observations, list)
+                and len(observations) == molecule["atom_count"]
+                and isinstance(replay_values, list)
+                and all(isinstance(replay, dict) for replay in replay_values)
+                and [replay.get("descriptor_id") for replay in replay_values]
+                == list(charge_ids),
+                "Strict charge gate probe identity, completeness, or replay order is invalid.",
+            )
+            require(
+                all(
+                    isinstance(observation, dict)
+                    and observation.get("atom_position") == atom_position
+                    and type(observation.get("atomic_number")) is int
+                    and observation["atomic_number"] > 0
+                    and observation.get("kind") == "finite"
+                    and type(observation.get("value")) in (int, float)
+                    and math.isfinite(observation["value"])
+                    and observation.get("error_detail") is None
+                    for atom_position, observation in enumerate(observations)
+                ),
+                "Strict charge gate requires complete ordered finite charge observations.",
+            )
+            require(
+                all(
+                    isinstance(replay, dict)
+                    and replay.get("kind") == "finite"
+                    and type(replay.get("value")) in (int, float)
+                    and math.isfinite(replay["value"])
+                    for replay in replay_values
+                ),
+                "Strict charge gate replay values must be finite and complete.",
+            )
+            replay_by_id = {replay["descriptor_id"]: replay for replay in replay_values}
+            derived = _replay_values(tuple(observation["value"] for observation in observations))
+            require(
+                [entry.to_dict() for entry in derived] == replay_values,
+                "Strict charge gate replay contradicts its atomic observations.",
+            )
+            molecule_links[molecule_position] = probe_id
+            replay_by_probe[probe_id] = replay_by_id
+        replay_by_id = replay_by_probe[probe_id]
+        require(
+            replay_by_id[cell["descriptor_id"]]["value"] == cell["value"],
+            "Strict charge gate replay does not equal the original scalar cell.",
+        )
+
+    require(
+        set(molecule_links.values()) == set(probe_ids),
+        "Strict charge gate contains unlinked or missing probes.",
+    )
+
+
 def _validate_strict_documents(metadata: dict, results: dict, attempt: dict) -> None:
     """Check the persisted strict batch, its context and input audit.
 
@@ -172,6 +324,7 @@ def _validate_strict_documents(metadata: dict, results: dict, attempt: dict) -> 
     } and metadata["status_counts"] == batch_counts
         and metadata["calculated_zero_count"] == total_zeros,
         "Descriptor batch summary is inconsistent")
+    _validate_strict_charge_gate(engine, results)
 
 
 def validate_features_artifacts(tag: str) -> dict:

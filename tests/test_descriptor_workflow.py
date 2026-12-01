@@ -8,6 +8,7 @@ import sys
 
 import pandas as pd
 import pytest
+from rdkit import rdBase
 
 from hddflyzer.chem import feature_engineering
 from hddflyzer.chem import descriptor_workflow as workflow
@@ -520,6 +521,511 @@ def _publication_fixture(prior, save_pickle, prior_pickle=False):
 
 def _assert_publication_bytes(before):
     assert {p: p.read_bytes() if p.exists() else None for p in before} == before
+
+
+def _charge_profile():
+    from hddflyzer.chem.descriptors.descriptor_diagnostics import PARTIAL_CHARGE_RULE
+
+    return _profile(PARTIAL_CHARGE_RULE.descriptor_ids)
+
+
+def _rewrite_strict_charge_gate_result(base, document):
+    import hashlib
+
+    result_path = base / RESULTS_FILENAME
+    metadata_path = base / "features_metadata.json"
+    result_path.write_text(json.dumps(document), encoding="utf-8")
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata["file_byte_sha256"][RESULTS_FILENAME] = hashlib.sha256(
+        result_path.read_bytes()
+    ).hexdigest()
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+
+def _synthetic_charge_batch(
+    mode=ExecutionMode.STRICT, *, values=(1.0, 2.0, 3.0, 4.0), inputs=None
+):
+    from collections import Counter
+
+    from hddflyzer.chem.descriptors import (
+        AvailabilityStatus,
+        DescriptorCatalog,
+        DescriptorDefinition,
+        Dimensionality,
+        ImplementationStatus,
+        ScientificStatus,
+        SupportStatus,
+    )
+    from hddflyzer.chem.descriptors.descriptor_diagnostics import PARTIAL_CHARGE_RULE
+
+    calls = Counter()
+    definitions = []
+    for identifier, value in zip(PARTIAL_CHARGE_RULE.descriptor_ids, values):
+        def calculator(molecule, *, value=value, descriptor_id=identifier):
+            calls[descriptor_id] += 1
+            return value
+
+        definitions.append(
+            DescriptorDefinition(
+                identifier=identifier,
+                output_name=identifier,
+                provider="rdkit",
+                calculator=calculator,
+                family="partial_charge",
+                definition="Synthetic strict charge gate scalar",
+                source="tests.test_descriptor_workflow",
+                unit_or_convention="test",
+                dimensionality=Dimensionality.ONE_D_TWO_D,
+                provider_version="2026.03.2",
+                requirements=("molecule_2d",),
+                parameter_names=(),
+                support_status=SupportStatus.SUPPORTED,
+                availability=AvailabilityStatus.AVAILABLE,
+                implementation_status=ImplementationStatus.STRUCTURALLY_VERIFIED,
+                scientific_status=ScientificStatus.PROPOSED,
+                implementation_reference=f"rdkit.Chem.Descriptors.descList:{identifier}",
+            )
+        )
+    profile = _charge_profile()
+    if inputs is None:
+        inputs = (MoleculeInput("A", "CCO"),)
+    batch = DescriptorEngine(DescriptorCatalog(tuple(definitions))).calculate_batch(
+        inputs,
+        profile,
+        mode=mode,
+    )
+    return batch, calls
+
+
+def _synthetic_strict_charge_gate_collector(kind):
+    from hddflyzer.chem.descriptors.descriptor_diagnostics import (
+        CellEvidence,
+        EvidenceStatus,
+        PARTIAL_CHARGE_RULE,
+        ProbeObservation,
+        ProbeObservationKind,
+        ReplayValue,
+        RuleEvaluation,
+        SharedChargeProbe,
+    )
+
+    def collect(batch, inputs, execution_context_sha256, engine_batch_sha256):
+        probe = SharedChargeProbe(
+            probe_id="D06-CHG-01:probe:0",
+            molecule_position=0,
+            molecule_id="A",
+            policy="synthetic strict charge gate probe",
+            observations=tuple(
+                ProbeObservation(position, atomic_number, ProbeObservationKind.FINITE, 0.1)
+                for position, atomic_number in enumerate((6, 6, 8))
+            ),
+            replay_values=tuple(
+                ReplayValue(
+                    descriptor_id,
+                    ProbeObservationKind.FINITE,
+                    batch.molecules[0].descriptors[position].value,
+                )
+                for position, descriptor_id in enumerate(PARTIAL_CHARGE_RULE.descriptor_ids)
+            ),
+        )
+        evidence = tuple(
+            CellEvidence(
+                molecule_id="A",
+                molecule_position=0,
+                descriptor_position=position,
+                descriptor_result=cell,
+                execution_context_sha256=execution_context_sha256,
+                engine_batch_sha256=engine_batch_sha256,
+                rule_evaluations=(
+                    RuleEvaluation(
+                        rule_id=PARTIAL_CHARGE_RULE.rule_id,
+                        rule_revision=PARTIAL_CHARGE_RULE.revision,
+                        evidence_status=(
+                            EvidenceStatus.UNRESOLVED
+                            if kind == "unresolved"
+                            else EvidenceStatus.NOT_TRIGGERED
+                        ),
+                        reason="synthetic focused gate evidence",
+                        shared_probe_id=(probe.probe_id if kind != "unresolved" else None),
+                    ),
+                ),
+            )
+            for position, cell in enumerate(batch.molecules[0].descriptors)
+        )
+        if kind == "missing":
+            return evidence[:-1], (probe,)
+        return evidence, ()
+
+    return collect
+
+
+@pytest.mark.skipif(
+    rdBase.rdkitVersion != "2026.03.2",
+    reason="Provider-specific evidence requires RDKit 2026.03.2",
+)
+def test_strict_charge_gate_passes_ethanol_and_blocks_compromised_finite_cells(
+    workflow_root,
+    monkeypatch,
+):
+    import hashlib
+
+    import hddflyzer.chem.descriptors.descriptor_diagnostics as diagnostics
+
+    _write_registry(rows=[("ethanol", "CCO")])
+    engine_calls = 0
+    probe_calls = 0
+    original_calculate = DescriptorEngine.calculate_batch
+    original_probe = diagnostics._probe_partial_charges
+
+    def counted_calculate(self, *args, **kwargs):
+        nonlocal engine_calls
+        engine_calls += 1
+        return original_calculate(self, *args, **kwargs)
+
+    def counted_probe(*args, **kwargs):
+        nonlocal probe_calls
+        probe_calls += 1
+        return original_probe(*args, **kwargs)
+
+    monkeypatch.setattr(DescriptorEngine, "calculate_batch", counted_calculate)
+    monkeypatch.setattr(diagnostics, "_probe_partial_charges", counted_probe)
+
+    assert run_descriptor_workflow("synthetic", profile=_charge_profile())
+    base = Path(get_features_path("synthetic"))
+    result_path = base / RESULTS_FILENAME
+    metadata_path = base / "features_metadata.json"
+    successful_result = json.loads(result_path.read_text(encoding="utf-8"))
+    successful_result_bytes = result_path.read_bytes()
+    successful_metadata_bytes = metadata_path.read_bytes()
+    gate = successful_result["strict_charge_gate"]
+    assert gate["decision"] == "passed"
+    assert [
+        item["rule_evaluations"][0]["evidence_status"]
+        for item in gate["cell_evidence"]
+    ] == ["not_triggered"] * 4
+    assert len(gate["charge_probes"]) == 1
+    assert load_features_table("synthetic")[0].shape == (1, 6)
+
+    missing_gate = json.loads(json.dumps(successful_result))
+    del missing_gate["strict_charge_gate"]
+    _rewrite_strict_charge_gate_result(base, missing_gate)
+    for allow_legacy in (False, True):
+        with pytest.raises(FeatureArtifactValidationError, match="regenerate"):
+            load_features_table("synthetic", allow_legacy=allow_legacy)
+    assert engine_calls == 1
+
+    altered_gate = json.loads(json.dumps(successful_result))
+    altered_gate["strict_charge_gate"]["decision"] = "blocked"
+    _rewrite_strict_charge_gate_result(base, altered_gate)
+    with pytest.raises(FeatureArtifactValidationError, match="Strict charge gate"):
+        load_features_table("synthetic")
+    assert engine_calls == 1
+
+    result_path.write_bytes(successful_result_bytes)
+    metadata_path.write_bytes(successful_metadata_bytes)
+    normal_paths = [
+        base / "features.csv",
+        result_path,
+        metadata_path,
+        Path(get_dataset_path("synthetic", "manifest.json")),
+        Path(get_dataset_path("synthetic", "workflow_summary.md")),
+    ]
+    normal_before = {path: path.read_bytes() for path in normal_paths}
+
+    _write_registry(rows=[("compromised", "C[Fe]C.CCO")])
+    assert run_descriptor_workflow("synthetic", profile=_charge_profile()) is False
+    assert engine_calls == 2
+    assert probe_calls == 2
+    assert {path: path.read_bytes() for path in normal_paths} == normal_before
+
+    marker = json.loads((base / ATTEMPT_STATUS_FILENAME).read_text(encoding="utf-8"))
+    assert marker["latest_strict_attempt"] == "failed_diagnostic_gate"
+    assert marker["consumer_ready"] is False
+    failed_path = base / marker["evidence_path"] / RESULTS_FILENAME
+    failed = json.loads(failed_path.read_text(encoding="utf-8"))
+    assert failed["artifact_status"] == "failed_diagnostic_gate"
+    assert failed["consumer_ready"] is False
+    assert failed["strict_charge_gate"]["decision"] == "blocked"
+    assert [
+        cell["status"]
+        for cell in failed["engine_result"]["molecules"][0]["descriptors"]
+    ] == ["calculated"] * 4
+    assert all(
+        isinstance(cell["value"], (int, float))
+        for cell in failed["engine_result"]["molecules"][0]["descriptors"]
+    )
+    assert [
+        item["rule_evaluations"][0]["evidence_status"]
+        for item in failed["strict_charge_gate"]["cell_evidence"]
+    ] == ["confirmed"] * 4
+    assert hashlib.sha256(failed_path.read_bytes()).hexdigest()
+    with pytest.raises(FeatureArtifactValidationError, match="latest strict"):
+        load_features_table("synthetic")
+
+
+def test_strict_charge_gate_unavailable_accreditation_blocks_without_probe(
+    workflow_root,
+    monkeypatch,
+):
+    import hddflyzer.chem.descriptors.descriptor_diagnostics as diagnostics
+
+    _write_registry(rows=[("ethanol", "CCO")])
+    engine_calls = 0
+    original_calculate = DescriptorEngine.calculate_batch
+
+    def counted_calculate(self, *args, **kwargs):
+        nonlocal engine_calls
+        engine_calls += 1
+        return original_calculate(self, *args, **kwargs)
+
+    monkeypatch.setattr(DescriptorEngine, "calculate_batch", counted_calculate)
+    monkeypatch.setattr(
+        diagnostics,
+        "_verify_partial_charge_provider",
+        lambda: (None, "synthetic unavailable accreditation"),
+    )
+    monkeypatch.setattr(
+        diagnostics,
+        "_probe_partial_charges",
+        lambda *args, **kwargs: pytest.fail("unavailable accreditation ran a probe"),
+    )
+
+    assert run_descriptor_workflow("synthetic", profile=_charge_profile()) is False
+    assert engine_calls == 1
+    base = Path(get_features_path("synthetic"))
+    marker = json.loads((base / ATTEMPT_STATUS_FILENAME).read_text(encoding="utf-8"))
+    failed = json.loads(
+        (base / marker["evidence_path"] / RESULTS_FILENAME).read_text(encoding="utf-8")
+    )
+    gate = failed["strict_charge_gate"]
+    assert gate["decision"] == "blocked"
+    assert gate["charge_probes"] == []
+    assert [
+        item["rule_evaluations"][0]["evidence_status"]
+        for item in gate["cell_evidence"]
+    ] == ["not_evaluated"] * 4
+    assert not (base / "features.csv").exists()
+
+
+@pytest.mark.parametrize("evidence_kind", ["missing", "unresolved"])
+def test_strict_charge_gate_synthetic_incomplete_or_unresolved_evidence_blocks(
+    workflow_root,
+    monkeypatch,
+    evidence_kind,
+):
+    import hddflyzer.chem.descriptors.descriptor_diagnostics as diagnostics
+
+    _write_registry(rows=[("A", "CCO")])
+    batch, scalar_calls = _synthetic_charge_batch()
+    engine_calls = 0
+
+    def synthetic_engine(*args, **kwargs):
+        nonlocal engine_calls
+        engine_calls += 1
+        return batch
+
+    monkeypatch.setattr(DescriptorEngine, "calculate_batch", synthetic_engine)
+    monkeypatch.setattr(
+        diagnostics,
+        "_collect_partial_charge_diagnostics",
+        _synthetic_strict_charge_gate_collector(evidence_kind),
+    )
+
+    assert run_descriptor_workflow("synthetic", profile=_charge_profile()) is False
+    assert engine_calls == 1
+    assert sum(scalar_calls.values()) == 4
+    base = Path(get_features_path("synthetic"))
+    marker = json.loads((base / ATTEMPT_STATUS_FILENAME).read_text(encoding="utf-8"))
+    failed = json.loads(
+        (base / marker["evidence_path"] / RESULTS_FILENAME).read_text(encoding="utf-8")
+    )
+    gate = failed["strict_charge_gate"]
+    assert gate["decision"] == "blocked"
+    if evidence_kind == "missing":
+        assert len(gate["cell_evidence"]) == 3
+        assert len(gate["charge_probes"]) == 1
+    else:
+        assert [
+            item["rule_evaluations"][0]["evidence_status"]
+            for item in gate["cell_evidence"]
+        ] == ["unresolved"] * 4
+        assert gate["charge_probes"] == []
+
+
+def test_strict_charge_gate_skips_no_charge_and_diagnostic_paths(
+    workflow_root,
+    monkeypatch,
+):
+    import hddflyzer.chem.descriptors.descriptor_diagnostics as diagnostics
+
+    _write_registry(rows=[("A", "CCO")])
+    monkeypatch.setattr(
+        diagnostics,
+        "_collect_partial_charge_diagnostics",
+        lambda *args, **kwargs: pytest.fail("ineligible workflow ran the charge gate"),
+    )
+    assert run_descriptor_workflow("synthetic", profile=_profile(("MW",)))
+    base = Path(get_features_path("synthetic"))
+    normal = json.loads((base / RESULTS_FILENAME).read_text(encoding="utf-8"))
+    assert "strict_charge_gate" not in normal
+    assert load_features_table("synthetic")[0].shape == (1, 3)
+
+    diagnostic_batch, scalar_calls = _synthetic_charge_batch(
+        mode=ExecutionMode.DIAGNOSTIC
+    )
+    engine_calls = 0
+
+    def synthetic_diagnostic(*args, **kwargs):
+        nonlocal engine_calls
+        engine_calls += 1
+        return diagnostic_batch
+
+    monkeypatch.setattr(DescriptorEngine, "calculate_batch", synthetic_diagnostic)
+    assert run_descriptor_workflow(
+        "synthetic",
+        profile=_charge_profile(),
+        diagnostic=True,
+    )
+    assert engine_calls == 1
+    assert sum(scalar_calls.values()) == 4
+    attempts = list((base / "diagnostic").glob("*/descriptor_results.json"))
+    assert len(attempts) == 1
+    diagnostic = json.loads(attempts[0].read_text(encoding="utf-8"))
+    assert diagnostic["execution_mode"] == "diagnostic"
+    assert "strict_charge_gate" not in diagnostic
+
+
+def _coherent_strict_charge_evidence(batch, inputs, context_hash, batch_hash):
+    from hddflyzer.chem.descriptors.descriptor_diagnostics import (
+        CellEvidence, EvidenceStatus, ProbeObservation, ProbeObservationKind,
+        ReplayValue, RuleEvaluation, SharedChargeProbe,
+    )
+
+    evidence, probes = [], []
+    for position, molecule in enumerate(batch.molecules):
+        probe_id = f"D06-CHG-01:probe:{position}"
+        probes.append(SharedChargeProbe(
+            probe_id=probe_id, molecule_id=molecule.identifier,
+            molecule_position=position, policy="synthetic coherent charge probe",
+            observations=tuple(
+                ProbeObservation(i, atomic_number, ProbeObservationKind.FINITE, charge)
+                for i, (atomic_number, charge) in enumerate(((6, -0.2), (6, 0.1), (8, 0.4)))
+            ),
+            replay_values=tuple(
+                ReplayValue(cell.descriptor_id, ProbeObservationKind.FINITE, cell.value)
+                for cell in molecule.descriptors
+            ),
+        ))
+        for descriptor_position, cell in enumerate(molecule.descriptors):
+            evidence.append(CellEvidence(
+                molecule_id=molecule.identifier, molecule_position=position,
+                descriptor_position=descriptor_position, descriptor_result=cell,
+                execution_context_sha256=context_hash, engine_batch_sha256=batch_hash,
+                rule_evaluations=(RuleEvaluation(
+                    rule_id="D06-CHG-01", rule_revision="1",
+                    evidence_status=EvidenceStatus.NOT_TRIGGERED,
+                    reason="synthetic coherent charge evidence", shared_probe_id=probe_id,
+                ),),
+            ))
+    return tuple(evidence), tuple(probes)
+
+
+@pytest.mark.parametrize("route", ["publication", "reader"])
+def test_strict_charge_gate_rejects_contradictory_atomic_observations(
+    workflow_root, monkeypatch, route,
+):
+    from dataclasses import replace
+    import hddflyzer.chem.descriptors.descriptor_diagnostics as diagnostics
+
+    _write_registry(rows=[("A", "CCO"), ("B", "CCO")])
+    inputs = (MoleculeInput("A", "CCO"), MoleculeInput("B", "CCO"))
+    batch, calls = _synthetic_charge_batch(values=(-0.2, 0.4, 0.2, 0.4), inputs=inputs)
+    monkeypatch.setattr(DescriptorEngine, "calculate_batch", lambda *a, **k: batch)
+    monkeypatch.setattr(
+        diagnostics, "_collect_partial_charge_diagnostics", _coherent_strict_charge_evidence,
+    )
+    assert run_descriptor_workflow("synthetic", profile=_charge_profile())
+    base = Path(get_features_path("synthetic"))
+    assert load_features_table("synthetic")[0].shape == (2, 6)
+    original = {
+        name: (base / name).read_bytes()
+        for name in (RESULTS_FILENAME, "features_metadata.json", "features.csv")
+    }
+
+    # All scalar/replay values remain equal, but atom extrema change.
+    if route == "reader":
+        document = json.loads(original[RESULTS_FILENAME])
+        document["strict_charge_gate"]["charge_probes"][1]["observations"][0]["value"] = 0.9
+        _rewrite_strict_charge_gate_result(base, document)
+        with pytest.raises(FeatureArtifactValidationError, match="replay"):
+            load_features_table("synthetic")
+    else:
+        def contradictory(*args):
+            evidence, probes = _coherent_strict_charge_evidence(*args)
+            probe = probes[1]
+            altered = replace(probe.observations[0], value=0.9)
+            return evidence, (probes[0], replace(probe, observations=(altered, *probe.observations[1:])))
+
+        monkeypatch.setattr(diagnostics, "_collect_partial_charge_diagnostics", contradictory)
+        assert run_descriptor_workflow("synthetic", profile=_charge_profile()) is False
+        marker = json.loads((base / ATTEMPT_STATUS_FILENAME).read_text(encoding="utf-8"))
+        assert marker["latest_strict_attempt"] == "failed_diagnostic_gate"
+        assert {name: (base / name).read_bytes() for name in original} == original
+    assert sum(calls.values()) == 8
+
+
+@pytest.mark.parametrize("route", ["publication", "reader"])
+def test_strict_charge_gate_validates_probes_and_evidence_once_per_molecule(monkeypatch, route):
+    import hddflyzer.chem.descriptors.descriptor_diagnostics as diagnostics
+    from hddflyzer.io.readers import _validate_strict_charge_gate
+
+    inputs = tuple(MoleculeInput(str(i), "CCO") for i in range(12))
+    batch, calls = _synthetic_charge_batch(values=(-0.2, 0.4, 0.2, 0.4), inputs=inputs)
+    context_hash, batch_hash = batch.context.canonical_sha256, batch.canonical_sha256
+    evidence, probes = _coherent_strict_charge_evidence(batch, inputs, context_hash, batch_hash)
+    replay_calls = []
+    original_replay = diagnostics._replay_values
+
+    def counted_replay(charges):
+        replay_calls.append(charges)
+        return original_replay(charges)
+
+    monkeypatch.setattr(diagnostics, "_replay_values", counted_replay)
+
+    class CountedTuple(tuple):
+        visits = 0
+        def __iter__(self):
+            for item in super().__iter__():
+                self.visits += 1
+                yield item
+
+    class CountedList(list):
+        visits = 0
+        def __iter__(self):
+            for item in super().__iter__():
+                self.visits += 1
+                yield item
+
+    if route == "publication":
+        counted = CountedTuple(evidence)
+        assert workflow._strict_charge_gate_passes(
+            batch, counted, probes, diagnostics.PARTIAL_CHARGE_RULE.descriptor_ids,
+            context_hash, batch_hash,
+        )
+    else:
+        counted = CountedList(item.to_dict() for item in evidence)
+        gate = {
+            "schema_version": "1.0", "rule_id": "D06-CHG-01", "rule_revision": "1",
+            "decision": "passed", "engine_batch_sha256": batch_hash,
+            "execution_context_sha256": context_hash, "cell_evidence": counted,
+            "charge_probes": [probe.to_dict() for probe in probes],
+        }
+        _validate_strict_charge_gate(batch.to_dict(), {
+            "engine_result_canonical_sha256": batch_hash, "strict_charge_gate": gate,
+        })
+    assert counted.visits == len(evidence)
+    assert len(replay_calls) == len(inputs)
+    assert sum(calls.values()) == 4 * len(inputs)
 
 
 def _recovery_dirs(workflow_root):

@@ -375,6 +375,27 @@ an attempt marker. Normal intrinsic matrix readers reject non-current matrices
 and verify the documents and CSV cells against the recorded engine result.
 A trusted pickle read also verifies its cells.
 
+Strict normal publication has an additional charge-diagnostic condition when
+the resolved profile selects any of `MinPartialCharge`, `MaxPartialCharge`,
+`MinAbsPartialCharge`, or `MaxAbsPartialCharge`. Every selected charge cell must
+have exactly one linked `D06-CHG-01` evaluation with status `not_triggered`, and
+the shared molecule probe must provide complete, ordered, finite atom charges.
+All four recorded replayed extrema must agree with those atom charges; only
+the extrema selected in the profile are compared with the original scalar
+cells. Missing,
+unresolved, suspected, confirmed, malformed, unlinked, non-finite, or
+contradictory evidence blocks publication; no numeric cutoff is substituted for
+this causal check. Passing evidence is embedded as `strict_charge_gate` in
+`descriptor_results.json`. A blocked attempt is marked `failed_diagnostic_gate`,
+its evidence is segregated below `features/full/failed/`, and any older normal
+matrix remains on disk but is stale and non-current. Canonical readers reject
+older strict matrices selecting these charge descriptors if the required gate
+evidence is absent; regenerate those matrices. `allow_legacy=True` cannot bypass
+the gate or strict-attempt state. Profiles without these charge descriptors
+and the explicit CLI `--diagnostic` path retain their existing behavior. Direct
+engine calls and raw or pre-contract legacy reads outside the canonical strict
+reader are not covered by this guarantee.
+
 Diagnostic execution must also select a profile explicitly:
 
 ```bash
@@ -398,24 +419,62 @@ products without the required provenance. This does not certify all figures,
 projections, external files, or generic file reads. An already loaded table
 is a snapshot, not a continuously validated live view. Explicit legacy reads
 (`allow_legacy=True` where supported) are unverified and do not override a
-strict attempt marker. Hashes provide consistency checks, not authentication
+strict attempt marker or the strict charge publication contract. Hashes provide consistency checks, not authentication
 of untrusted files. Changes to the source CSV or registry outside a new
 calculation are not automatically detected by these checks.
 
-The same configuration can be constructed in Python:
+The public diagnostic API can evaluate causal evidence for an explicitly
+selected profile without writing files:
 
 ```python
-from hddflyzer.chem.descriptors import ProfileStatus, make_custom_profile
-from hddflyzer.chem.feature_engineering import run
+from pathlib import Path
+
+from hddflyzer.chem.descriptors import (
+    DescriptorEngine,
+    ExecutionMode,
+    MoleculeInput,
+    ProfileStatus,
+    analyze_descriptor_diagnostics,
+    build_full_catalog,
+    make_custom_profile,
+)
 
 profile = make_custom_profile(
-    ["MW", "RingCount"],
-    identifier="mw-rings-example",
+    [
+        "MinPartialCharge",
+        "MaxPartialCharge",
+        "MinAbsPartialCharge",
+        "MaxAbsPartialCharge",
+    ],
+    identifier="charge-diagnostic-example",
     version="1",
     status=ProfileStatus.EXECUTABLE,
 )
-ok = run("aocd", profile=profile)
+report = analyze_descriptor_diagnostics(
+    DescriptorEngine(build_full_catalog()),
+    [
+        MoleculeInput("ethanol", "CCO"),
+        MoleculeInput("iron-mixture", "C[Fe]C.CCO"),
+    ],
+    profile,
+)
+assert report.batch.execution_mode is ExecutionMode.DIAGNOSTIC
+coverage = report.to_dict()["coverage"]
+findings = report.to_dict()["findings"]
+
+# Serialization is in memory; the caller chooses any external destination.
+destination = Path("/user/chosen/output/descriptor_diagnostics.json")
+destination.write_text(report.canonical_json(), encoding="utf-8")
 ```
+
+Inspect `coverage` to distinguish evaluated from uncovered cells and
+`findings` for `suspected`, `confirmed`, or `unresolved` evaluations. Zero
+findings, including for empty input, do not demonstrate absence of anomalies:
+inspect coverage, including uncovered and `not_evaluated` cells. The API
+runs one diagnostic engine batch and returns evidence; it is distinct from the
+CLI diagnostic artifact workflow and from the fixed historical Increment 03
+report. The example intentionally leaves destination ownership and writing to
+the caller.
 
 Aliases resolve to stable identities: `MolWt` selects historical output `MW`.
 Molecule identifiers must be nonempty and unique. SMILES is one explicit field;
