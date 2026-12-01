@@ -112,7 +112,7 @@ def _load_tsne_tanimoto(tag: str) -> pd.DataFrame:
     return df
 
 
-def _select_tanimoto_categories(category: str = None) -> List[str]:
+def _select_tanimoto_categories(category: Optional[str] = None) -> List[str]:
     if category:
         choice = TANIMOTO_COLOR_CHOICES.get(category.strip().lower())
         if not choice:
@@ -191,7 +191,7 @@ def plot_tsne_tanimoto_category(df: pd.DataFrame, category: str, tag: str,
 
 
 def plot_tsne_tanimoto(tag: str,
-                       category: str = None,
+                       category: Optional[str] = None,
                        top_n: int = 15) -> bool:
     try:
         df = _load_tsne_tanimoto(tag)
@@ -218,7 +218,7 @@ def plot_tsne_tanimoto(tag: str,
 # ============================================================
 
 def _find_tsne_features_file(tag: str,
-                              perps: List[int] = None) -> str:
+                              perps: Optional[List[int]] = None) -> str:
     base = get_path("tsne", tag, "features")
     if perps and len(perps) == 1:
         p = os.path.join(base, f"tsne_features_coordinates_perp{perps[0]}.csv")
@@ -319,7 +319,7 @@ def plot_tsne_features_single(df: pd.DataFrame, tag: str, perp: int,
 
 def plot_tsne_features(tag: str,
                         color_col: str = "QED",
-                        perps: List[int] = None) -> bool:
+                        perps: Optional[List[int]] = None) -> bool:
     try:
         tsne_file = _find_tsne_features_file(tag, perps)
         df        = pd.read_csv(tsne_file)
@@ -344,7 +344,7 @@ def plot_tsne_features(tag: str,
 
 def plot_tsne_pruning(tag: str,
                        color_col: str = "QED",
-                       perps: List[int] = None) -> bool:
+                       perps: Optional[List[int]] = None) -> bool:
     try:
         tsne_file = _find_tsne_pruning_file(tag)
         df = pd.read_csv(tsne_file)
