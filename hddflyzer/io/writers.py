@@ -106,7 +106,9 @@ def _output_category(path: str) -> str:
 
 def _categorize_outputs(outputs: list) -> dict:
     """Group output paths by workflow area using existing relative paths."""
-    categories = {name: [] for name in OUTPUT_CATEGORY_NAMES}
+    categories: dict[str, list[str]] = {
+        name: [] for name in OUTPUT_CATEGORY_NAMES
+    }
     for output in outputs:
         display_output = _display_path(output)
         categories[_output_category(display_output)].append(display_output)

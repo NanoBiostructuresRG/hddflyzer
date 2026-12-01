@@ -236,7 +236,7 @@ def plot_kde(df_long: pd.DataFrame,
              out_dir: str,
              bw_adjust: float = 1.0,
              fill: bool = False,
-             tag_order: List[str] = None) -> Optional[str]:
+             tag_order: Optional[List[str]] = None) -> Optional[str]:
     sub  = df_long[df_long["Feature"] == feature].copy()
     if sub.empty:
         return None
@@ -289,7 +289,7 @@ def plot_kde(df_long: pd.DataFrame,
 # ============================================================
 
 def run(tags: List[str],
-        features: List[str] = None,
+        features: Optional[List[str]] = None,
         bw_adjust: float = 1.0) -> bool:
     features  = features or DEFAULT_FEATURES
     tags_key  = "_".join(tags)

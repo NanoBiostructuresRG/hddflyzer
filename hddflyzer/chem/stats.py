@@ -160,7 +160,7 @@ def save_reports(
     output_dir: str,
     prefix: str,
     names: Dict[str, str],
-    extra_summary: Dict = None,
+    extra_summary: Optional[Dict] = None,
 ) -> None:
     """Save one canonical CSV plus one compact JSON summary."""
     os.makedirs(output_dir, exist_ok=True)
@@ -224,14 +224,11 @@ def find_weak_correlations(
         if b in max_corr:
             max_corr[b] = max(max_corr[b], val)
 
-    non_corr = sorted(
-        [
-            {"descriptor": c, "name": names.get(c, c), "max_correlation": v}
-            for c, v in max_corr.items()
-            if v < NONCORR_THRESHOLD
-        ],
-        key=lambda x: x["max_correlation"],
-    )
+    non_corr = [
+        {"descriptor": c, "name": names.get(c, c), "max_correlation": v}
+        for c, v in sorted(max_corr.items(), key=lambda item: item[1])
+        if v < NONCORR_THRESHOLD
+    ]
     print(f"[INFO] Non-correlated descriptors: {len(non_corr)}")
     return non_corr
 

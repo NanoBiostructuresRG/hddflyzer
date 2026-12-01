@@ -183,7 +183,7 @@ class DescriptorRequest:
     ) -> "DescriptorRequest":
         return cls(
             reference=reference,
-            parameters=parameters if parameters is not None else (),
+            parameters=tuple(parameters.items()) if parameters is not None else (),
             rationale=rationale,
         )
 
@@ -722,7 +722,7 @@ def resolve_profile(
         for group_id, evidence in group_evidence.items()
         if not evidence["complete"]
     )
-    warnings = []
+    warnings: list[str] = []
     if partial_groups:
         if (
             profile.profile_type is ProfileType.CUSTOM
@@ -738,7 +738,7 @@ def resolve_profile(
                 f"legacy_partial_group:{group_id}" for group_id in partial_groups
             )
 
-    profile_payload = {
+    profile_payload: dict[str, object] = {
         "identifier": profile.identifier,
         "profile_type": profile.profile_type.value,
         "version": profile.version,

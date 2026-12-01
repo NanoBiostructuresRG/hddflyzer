@@ -106,7 +106,11 @@ def plot_hddf_scatters(source) -> bool:
     """
     try:
         tag, input_file, loaded_df = _resolve_hddf_source(source)
-        df = loaded_df if loaded_df is not None else read_feature_path(input_file)
+        if loaded_df is not None:
+            df = loaded_df
+        else:
+            assert input_file is not None
+            df = read_feature_path(input_file)
     except (FileNotFoundError, ValueError) as e:
         print(f"[ERROR] {e}")
         return False

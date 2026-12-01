@@ -185,7 +185,7 @@ def save_results(
     smiles_list: List[str],
     ids_list: List[str],
     tag: str,
-    output_dir: str = None,
+    output_dir: Optional[str] = None,
 ) -> str:
     """
     Save classification results to results/{tag}/annotations/npclassifier/npclassifier.csv.

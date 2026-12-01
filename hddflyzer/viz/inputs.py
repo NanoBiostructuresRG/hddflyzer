@@ -123,6 +123,7 @@ def _filter_required(
     """Return outputs matching required path fragments."""
     if required is None:
         return list(outputs)
+    fragments: tuple[str, ...]
     if isinstance(required, str):
         fragments = (required,)
     else:

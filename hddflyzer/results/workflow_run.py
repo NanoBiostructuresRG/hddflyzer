@@ -516,6 +516,7 @@ def _matches_required(
 ) -> bool:
     """Return True when a manifest path matches required fragments."""
     path = _display_path(relative_path)
+    fragments: tuple[str, ...]
     if isinstance(required, str):
         fragments = (required,)
     else:

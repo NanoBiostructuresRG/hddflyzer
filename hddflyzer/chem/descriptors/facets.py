@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Iterable
+from typing import Iterable, TypedDict
 
 from .model import DependencyRelationship, DescriptorDefinition, DescriptorFacets
 
@@ -505,11 +505,22 @@ def validate_faceted_catalog(
         raise ValueError("Facet group membership coverage mismatch")
 
 
-def group_selection_evidence(descriptor_ids: Iterable[str]) -> dict[str, object]:
+class GroupSelectionEvidence(TypedDict):
+    """Serializable selection state for one methodological group."""
+
+    selected_members: list[str]
+    selected_count: int
+    group_size: int
+    complete: bool
+
+
+def group_selection_evidence(
+    descriptor_ids: Iterable[str],
+) -> dict[str, GroupSelectionEvidence]:
     """Describe complete and partial methodological groups without expansion."""
 
     selected = set(descriptor_ids)
-    evidence = {}
+    evidence: dict[str, GroupSelectionEvidence] = {}
     for group_id, group in DESCRIPTOR_GROUPS.items():
         members = tuple(item for item in group.members if item in selected)
         if members:

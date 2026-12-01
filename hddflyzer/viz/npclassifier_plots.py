@@ -197,7 +197,7 @@ def _plot_registry():
     }
 
 
-def _resolve_plot_selection(selection: str = None) -> List[str]:
+def _resolve_plot_selection(selection: Optional[str] = None) -> List[str]:
     """Resolve CLI/user plot selection to canonical plot keys."""
     options = list(_plot_registry())
     if selection is None or not str(selection).strip():
@@ -263,7 +263,7 @@ def _remove_legacy_plot_dir(tag: str) -> None:
 # PIPELINE
 # ============================================================
 
-def run(tag: str, selection: str = None) -> bool:
+def run(tag: str, selection: Optional[str] = None) -> bool:
     """
     Generate selected NPClassifier plots for a tag.
 

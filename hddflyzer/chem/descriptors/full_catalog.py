@@ -198,7 +198,8 @@ def _new_registry_definition(
     if family.family == "unknown":
         metadata_pending.append("family")
 
-    callable_available = callable(calculator)
+    bound_calculator = calculator if callable(calculator) else None
+    callable_available = bound_calculator is not None
     if callable_available:
         availability = AvailabilityStatus.AVAILABLE
         support = SupportStatus.CANDIDATE
@@ -218,7 +219,7 @@ def _new_registry_definition(
         identifier=entry.name,
         output_name=entry.name,
         provider="rdkit",
-        calculator=calculator if callable_available else None,
+        calculator=bound_calculator,
         family=family.family,
         definition=None,
         source=(

@@ -11,7 +11,7 @@ and get_umap_pruning.py.
 
 import numpy as np
 import pandas as pd
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 
 # ============================================================
@@ -87,7 +87,7 @@ MCS: List[str] = [
 
 def categorize_descriptors(
     df_columns: List[str],
-    zero_vars: List[str] = None,
+    zero_vars: Optional[List[str]] = None,
     *,
     require_complete: bool = False,
     identity_columns: Tuple[str, ...] = ("SMILES", "identifier", "row_id", "ID", "id"),
@@ -164,7 +164,7 @@ def categorize_descriptors(
 def get_zero_variance_descriptors(
     df: pd.DataFrame,
     eps: float = 1e-10,
-    exclude_columns: List[str] = None,
+    exclude_columns: Optional[List[str]] = None,
 ) -> List[str]:
     """
     Detect descriptors with zero or near-zero variance.

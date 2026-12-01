@@ -345,7 +345,7 @@ def run_tanimoto(
 
 def run_features(
     tag: str,
-    perplexities: List[int] = None,
+    perplexities: Optional[List[int]] = None,
     seed: int = TSNE_RANDOM_STATE,
     min_samples: int = 10,
 ) -> bool:
@@ -478,7 +478,7 @@ def run_features(
 
 def run_pruning(
     tag: str,
-    perplexities: List[int] = None,
+    perplexities: Optional[List[int]] = None,
     seed: int = TSNE_RANDOM_STATE,
     min_samples: int = 10,
     outlier_z_threshold: float = 3.0,

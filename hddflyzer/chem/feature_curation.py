@@ -96,7 +96,7 @@ def curate_features(
     """Return an ML-ready feature table and curation metadata."""
     curated = df.copy()
     removed = {}
-    added = []
+    added: List[str] = []
 
     if add_atoms:
         curated, added = add_atom_counts(curated)

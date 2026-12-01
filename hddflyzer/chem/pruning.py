@@ -106,17 +106,17 @@ def prune_from_correlation_stats(
     representatives.update(all_descs - set(graph.keys()))
 
     selected = sorted(representatives)
-    removed = sorted(removed)
+    removed_features = sorted(removed)
 
     return {
         "threshold": threshold,
         "n_all_descriptors": len(all_descs),
         "n_selected": len(selected),
-        "n_removed": len(removed),
+        "n_removed": len(removed_features),
         "n_redundant_pairs": len(pairs),
         "n_redundancy_groups": len(comps),
         "selected_features": selected,
-        "removed_features": removed,
+        "removed_features": removed_features,
         "groups": groups_info,
         "redundant_pairs": pairs.to_dict(orient="records"),
     }

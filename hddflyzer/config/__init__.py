@@ -9,7 +9,7 @@ used by the stats and analysis modules.
 
 import json
 import os
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 _CONFIG_PATH = os.path.join(os.path.dirname(__file__), "descriptor_config.json")
 
@@ -24,8 +24,8 @@ EXCLUDED_DESCRIPTORS: List[str] = ["SMR_VSA2"]
 
 def load_descriptor_config(
     path: str = _CONFIG_PATH,
-    excluded_categories: List[str] = None,
-    excluded_descriptors: List[str] = None,
+    excluded_categories: Optional[List[str]] = None,
+    excluded_descriptors: Optional[List[str]] = None,
 ) -> Tuple[List[str], Dict[str, str]]:
     """
     Load descriptor definitions from the JSON config file.

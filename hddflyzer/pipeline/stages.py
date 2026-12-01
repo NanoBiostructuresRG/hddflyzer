@@ -84,6 +84,7 @@ def _sample(context: PipelineContext) -> bool:
 
 def _features(context: PipelineContext) -> bool:
     from hddflyzer.chem.descriptor_workflow import _run_resolved_descriptor_workflow
+    assert context.profile is not None
     return _run_resolved_descriptor_workflow(
         context.tag,
         context.profile,

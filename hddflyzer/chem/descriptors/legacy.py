@@ -300,7 +300,7 @@ def build_legacy_definitions() -> tuple[DescriptorDefinition, ...]:
 
         registry_name = RDKIT_ALIASES.get(identifier, identifier)
         function = registry.get(registry_name)
-        if function is None:
+        if not callable(function):
             problem = registry_problems.get(
                 registry_name,
                 "expected name is missing from the RDKit registry",
@@ -365,7 +365,7 @@ def reconcile_legacy_descriptors(
     rows = []
     for identifier in LEGACY_DESCRIPTOR_IDS:
         definition = definitions[identifier]
-        provider_name = RDKIT_ALIASES.get(identifier, identifier)
+        provider_name: str | None = RDKIT_ALIASES.get(identifier, identifier)
         in_desc_list = provider_name in raw_names
 
         if identifier in UNSUPPORTED_TOPOLOGICAL:
