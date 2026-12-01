@@ -27,6 +27,7 @@ from hddflyzer.chem.descriptors import (
     make_custom_profile,
 )
 from hddflyzer.chem.descriptors.diagnostics import diagnostic_report_json
+from hddflyzer.version import __version__ as hddflyzer_version
 from tests.descriptor_regression import (canonical_json_sha256, load_reference_documents)
 
 
@@ -285,10 +286,19 @@ _BCUT_CROSS_RUNTIME_CELLS = frozenset({
     ("cyclohexane", "BCUT2D_MWLOW"),
 })
 _BCUT_CROSS_RUNTIME_REL_TOL = 1e-14
+_NORMALIZED_HDDFLYZER_VERSION = "<normalized-for-comparison>"
+
+
+def _normalize_hddflyzer_version_fields(report):
+    engine = report["engine_result"]
+    engine["environment"]["hddflyzer"] = _NORMALIZED_HDDFLYZER_VERSION
+    engine["execution_context"]["environment"][
+        "hddflyzer"
+    ] = _NORMALIZED_HDDFLYZER_VERSION
 
 
 def _regression_comparison_copy(report):
-    """Check unmodified report hashes before removing runtime-only differences."""
+    """Check unmodified report hashes before normalizing comparison-only fields."""
     copy = deepcopy(report)
     content_hash = copy.pop("canonical_content_sha256")
     assert canonical_json_sha256(copy) == content_hash
@@ -301,6 +311,8 @@ def _regression_comparison_copy(report):
     for molecule in engine["molecules"]:
         assert molecule.pop("execution_context_sha256") == context_hash
 
+    _normalize_hddflyzer_version_fields(copy)
+
     # Permit only a Python patch-version difference. Compare its major/minor,
     # and preserve every other environment, schema and provenance field.
     python_version = context["environment"]["python"]
@@ -310,6 +322,40 @@ def _regression_comparison_copy(report):
     context["environment"]["python"] = python_series
     engine["environment"]["python"] = python_series
     return copy
+
+
+def test_hddflyzer_version_normalization_preserves_other_provenance_differences():
+    reference = {
+        "engine_result": {
+            "environment": {"hddflyzer": "0.1.5"},
+            "execution_context": {
+                "environment": {"hddflyzer": "0.1.5"},
+                "catalog": {"canonical_sha256": "reference-catalog-hash"},
+            },
+        }
+    }
+    live = deepcopy(reference)
+    live["engine_result"]["environment"]["hddflyzer"] = "0.1.6"
+    live["engine_result"]["execution_context"]["environment"][
+        "hddflyzer"
+    ] = "0.1.6"
+    live["engine_result"]["execution_context"]["catalog"][
+        "canonical_sha256"
+    ] = "different-catalog-hash"
+
+    _normalize_hddflyzer_version_fields(reference)
+    _normalize_hddflyzer_version_fields(live)
+
+    assert reference["engine_result"]["environment"] == live["engine_result"][
+        "environment"
+    ]
+    assert reference["engine_result"]["execution_context"]["environment"] == live[
+        "engine_result"
+    ]["execution_context"]["environment"]
+    assert reference["engine_result"]["execution_context"]["catalog"] != live[
+        "engine_result"
+    ]["execution_context"]["catalog"]
+    assert reference != live
 
 
 def _compare_reference_cell_value(molecule_id, reference_cell, live_cell):
@@ -372,6 +418,12 @@ def test_consolidated_diagnostic_reference_matches_live_designated_environment(
         ],
     )
     assert expected["engine_result"]["environment"]["python"] == platform.python_version()
+    assert expected["engine_result"]["environment"][
+        "hddflyzer"
+    ] == hddflyzer_version
+    assert expected["engine_result"]["execution_context"]["environment"][
+        "hddflyzer"
+    ] == hddflyzer_version
     reference_copy = _regression_comparison_copy(original)
     live_copy = _regression_comparison_copy(expected)
     assert len(reference_copy["engine_result"]["molecules"]) == len(live_copy["engine_result"]["molecules"])
