@@ -233,6 +233,10 @@ def test_actual_target_batch_reproduces_suppressed_missing_parameter_route():
         8,
         8,
     ]
+    if len(probes) != 2:
+        # Capture the provider's actual documentation; do not bypass accreditation.
+        print("BCUT2D provider docstring:", repr(diagnostics.rdMolDescriptors.BCUT2D.__doc__))
+        print("Gasteiger provider docstring:", repr(diagnostics.rdPartialCharges.ComputeGasteigerCharges.__doc__))
     assert len(probes) == 2, {
         "probe_count": len(probes),
         "evaluations": sorted({

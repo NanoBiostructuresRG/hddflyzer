@@ -278,11 +278,11 @@ def test_report_builder_is_deterministic_strict_json_and_records_dirty_source(
 # identical RDKit version. All other cell values must still match exactly.
 # This narrow numerical comparison is not a change to scientific validation.
 _BCUT_CROSS_RUNTIME_CELLS = frozenset({
-    ("cyclohexane", "BCUT2D_CHGHI"),
-    ("cyclohexane", "BCUT2D_CHGLO"),
-    ("cyclohexane", "BCUT2D_MRHI"),
-    ("lactic_acid_stereo_A", "BCUT2D_MWHI"),
-    ("lactic_acid_stereo_A", "BCUT2D_MWLOW"),
+    ("benzene", "BCUT2D_CHGHI"),
+    ("benzene", "BCUT2D_CHGLO"),
+    ("benzene", "BCUT2D_MRHI"),
+    ("cyclohexane", "BCUT2D_MWHI"),
+    ("cyclohexane", "BCUT2D_MWLOW"),
 })
 _BCUT_CROSS_RUNTIME_REL_TOL = 1e-14
 
@@ -333,18 +333,29 @@ def _compare_reference_cell_value(molecule_id, reference_cell, live_cell):
 
 
 def test_cross_runtime_bcut_comparison_is_narrow():
-    reference = {"descriptor_id": "BCUT2D_CHGHI", "status": "calculated", "value": 1.5}
-    live = {**reference, "value": math.nextafter(1.5, 2.0)}
-    _compare_reference_cell_value("cyclohexane", reference, live)
-    with pytest.raises(AssertionError):
-        _compare_reference_cell_value("benzene", reference, live)
-    with pytest.raises(AssertionError):
-        _compare_reference_cell_value("cyclohexane", reference, {**live, "value": 1.500001})
-    with pytest.raises(AssertionError):
-        _compare_reference_cell_value("cyclohexane", {**reference, "value": 0.0},
-                                      {**live, "value": 1e-16})
-    with pytest.raises(AssertionError):
-        _compare_reference_cell_value("cyclohexane", reference, {**live, "value": float("nan")})
+    # Independent expected identities from the immutable historical fixture.
+    expected = {
+        ("benzene", "BCUT2D_CHGHI"),
+        ("benzene", "BCUT2D_CHGLO"),
+        ("benzene", "BCUT2D_MRHI"),
+        ("cyclohexane", "BCUT2D_MWHI"),
+        ("cyclohexane", "BCUT2D_MWLOW"),
+    }
+    assert _BCUT_CROSS_RUNTIME_CELLS == expected
+    for molecule_id, descriptor_id in sorted(expected):
+        reference = {"descriptor_id": descriptor_id, "status": "calculated", "value": 1.5}
+        live = {**reference, "value": math.nextafter(1.5, 2.0)}
+        _compare_reference_cell_value(molecule_id, reference, live)
+        wrong_molecule = "cyclohexane" if molecule_id == "benzene" else "lactic_acid_stereo_A"
+        with pytest.raises(AssertionError):
+            _compare_reference_cell_value(wrong_molecule, reference, live)
+        with pytest.raises(AssertionError):
+            _compare_reference_cell_value(molecule_id, reference, {**live, "value": 1.500001})
+        with pytest.raises(AssertionError):
+            _compare_reference_cell_value(molecule_id, {**reference, "value": 0.0},
+                                          {**live, "value": 1e-16})
+        with pytest.raises(AssertionError):
+            _compare_reference_cell_value(molecule_id, reference, {**live, "value": float("nan")})
 
 
 def test_consolidated_diagnostic_reference_matches_live_designated_environment(
