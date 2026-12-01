@@ -233,7 +233,14 @@ def test_actual_target_batch_reproduces_suppressed_missing_parameter_route():
         8,
         8,
     ]
-    assert len(probes) == 2
+    assert len(probes) == 2, {
+        "probe_count": len(probes),
+        "evaluations": sorted({
+            (evaluation.evidence_status.value, evaluation.reason)
+            for item in evidence
+            for evaluation in item.rule_evaluations
+        }),
+    }
     assert [probe.molecule_id for probe in probes] == ["sodium_acetate", "sodium"]
     assert all(probe.vector_error_type == "ValueError" for probe in probes)
     assert all(probe.vector_error_message == MISSING_NA for probe in probes)

@@ -420,34 +420,89 @@ def test_unaccredited_configuration_records_no_probe(monkeypatch, failure):
 def test_provider_accreditation_rejects_version_source_substitution_and_ambiguity(
     monkeypatch,
 ):
-    monkeypatch.setattr(
-        diagnostics.rdBase, "rdkitVersion", "2099.01.1"
-    )
-    assert "not accredited" in diagnostics._verify_partial_charge_provider()[1]
-    monkeypatch.setattr(
-        diagnostics.rdBase, "rdkitVersion", "2026.03.2"
-    )
+    # Exercise the real verifier on a controlled synthetic provider. Changing
+    # only rdkitVersion on a newer installed wheel is not a provider fixture.
+    def forbidden_charge(mol, nIter=12, throwOnParamFailure=False):
+        """nIter=12, throwOnParamFailure=False"""
+        raise AssertionError("No provider call is allowed in this test")
 
-    wrappers = {name: getattr(Descriptors, name) for name in TARGET_IDS}
+    charge_module = SimpleNamespace(ComputeGasteigerCharges=forbidden_charge)
+
+    def aggregate(mol, force=False):
+        raise AssertionError("No aggregate call is allowed in this test")
+
+    def minimum(mol, force=False):
+        raise AssertionError("No wrapper call is allowed in this test")
+
+    def maximum(mol, force=False):
+        raise AssertionError("No wrapper call is allowed in this test")
+
+    def minimum_abs(mol, force=False):
+        raise AssertionError("No wrapper call is allowed in this test")
+
+    def maximum_abs(mol, force=False):
+        raise AssertionError("No wrapper call is allowed in this test")
+
+    wrappers = dict(zip(TARGET_IDS, (minimum, maximum, minimum_abs, maximum_abs)))
+    provider = SimpleNamespace(_ChargeDescriptors=aggregate, **wrappers)
+    # The verifier inspects __globals__ bindings, rather than executing these
+    # functions. monkeypatch restores the test module's globals on exit.
+    monkeypatch.setitem(aggregate.__globals__, "rdPartialCharges", charge_module)
+    monkeypatch.setitem(aggregate.__globals__, "_ChargeDescriptors", aggregate)
+    monkeypatch.setattr(diagnostics, "Descriptors", provider)
+    monkeypatch.setattr(diagnostics, "rdPartialCharges", charge_module)
     monkeypatch.setattr(
         diagnostics, "build_safe_rdkit_registry", lambda: (wrappers, {})
     )
-    monkeypatch.setattr(diagnostics, "_source_sha256", lambda value: "0" * 64)
-    assert "Source SHA-256 differs" in diagnostics._verify_partial_charge_provider()[1]
+    synthetic_hashes = {
+        name: diagnostics._source_sha256(fn)
+        for name, fn in {"_ChargeDescriptors": aggregate, **wrappers}.items()
+    }
+    monkeypatch.setattr(diagnostics, "_CHARGE_SOURCE_SHA256", synthetic_hashes)
+    monkeypatch.setattr(diagnostics.rdBase, "rdkitVersion", "2026.03.2")
+    # A positive control must reach the end of the verifier before injecting
+    # any fault. This is not accreditation of the installed RDKit provider.
+    assert diagnostics._verify_partial_charge_provider() == (wrappers, None)
 
-    substituted = dict(wrappers)
-    substituted["MinPartialCharge"] = object()
-    monkeypatch.setattr(
-        diagnostics, "build_safe_rdkit_registry", lambda: (substituted, {})
-    )
-    assert "callable identity" in diagnostics._verify_partial_charge_provider()[1]
+    with monkeypatch.context() as fault:
+        fault.setattr(diagnostics.rdBase, "rdkitVersion", "2099.01.1")
+        registry, reason = diagnostics._verify_partial_charge_provider()
+        assert registry is None
+        assert "not accredited" in reason
 
-    monkeypatch.setattr(
-        diagnostics,
-        "build_safe_rdkit_registry",
-        lambda: (wrappers, {"MinPartialCharge": "duplicate registry entries"}),
-    )
-    assert "ambiguous" in diagnostics._verify_partial_charge_provider()[1]
+    with monkeypatch.context() as fault:
+        fault.setattr(diagnostics, "_source_sha256", lambda value: "0" * 64)
+        registry, reason = diagnostics._verify_partial_charge_provider()
+        assert registry is None
+        assert reason == "Source SHA-256 differs for _ChargeDescriptors"
+
+    with monkeypatch.context() as fault:
+        substituted = dict(wrappers)
+        substituted["MinPartialCharge"] = object()
+        fault.setattr(
+            diagnostics, "build_safe_rdkit_registry", lambda: (substituted, {})
+        )
+        registry, reason = diagnostics._verify_partial_charge_provider()
+        assert registry is None
+        assert "callable identity" in reason
+
+    with monkeypatch.context() as fault:
+        fault.setattr(
+            diagnostics,
+            "build_safe_rdkit_registry",
+            lambda: (wrappers, {"MinPartialCharge": "duplicate registry entries"}),
+        )
+        registry, reason = diagnostics._verify_partial_charge_provider()
+        assert registry is None
+        assert "ambiguous" in reason
+
+    with monkeypatch.context() as fault:
+        fault.setitem(aggregate.__globals__, "rdPartialCharges", SimpleNamespace())
+        registry, reason = diagnostics._verify_partial_charge_provider()
+        assert registry is None
+        assert reason == "Aggregate Gasteiger binding differs from the accredited provider"
+
+    assert diagnostics._verify_partial_charge_provider() == (wrappers, None)
 
 
 def test_resolved_member_rejects_parameters_and_substituted_callable():
