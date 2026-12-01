@@ -8,11 +8,14 @@ import json
 from dataclasses import dataclass
 from json import JSONDecodeError
 from pathlib import Path
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any, Iterable
 
 from hddflyzer.config import settings
 from hddflyzer.io.readers import _current_derived_outputs
 from hddflyzer.utils.naming import is_descriptor_evidence_path, validate_tag
+
+if TYPE_CHECKING:
+    from hddflyzer.science import DescriptorSpace, ProjectionSpace, SimilaritySpace
 
 from .artifacts import (
     KIND_DESCRIPTOR_TABLE,
