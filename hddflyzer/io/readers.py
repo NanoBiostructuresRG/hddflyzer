@@ -27,7 +27,7 @@ class FeatureArtifactValidationError(ValueError):
     """Canonical descriptor artifacts are stale, partial or unverifiable."""
 
 
-def _file_sha256(path: str) -> str:
+def _file_sha256(path: str | Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
@@ -82,6 +82,7 @@ def _validate_strict_charge_gate(engine: dict, results: dict) -> None:
         isinstance(gate, dict),
         "Strict charge gate is missing; regenerate this canonical matrix.",
     )
+    assert isinstance(gate, dict)
     context_hash = engine["execution_context_sha256"]
     batch_hash = results["engine_result_canonical_sha256"]
     require(
@@ -107,6 +108,8 @@ def _validate_strict_charge_gate(engine: dict, results: dict) -> None:
         and len(probes) == len(engine["molecules"]),
         "Strict charge gate coverage is missing, duplicated, or excessive.",
     )
+    assert isinstance(evidence, list)
+    assert isinstance(probes, list)
     require(
         all(isinstance(probe, dict) for probe in probes),
         "Strict charge gate probes are malformed.",
@@ -118,7 +121,7 @@ def _validate_strict_charge_gate(engine: dict, results: dict) -> None:
         "Strict charge gate probe identities are missing or duplicated.",
     )
     probe_by_id = dict(zip(probe_ids, probes))
-    molecule_links = {}
+    molecule_links: dict[int, str] = {}
     replay_by_probe = {}
 
     for item, (molecule_position, descriptor_position, molecule, cell) in zip(
@@ -329,7 +332,9 @@ def _validate_strict_documents(metadata: dict, results: dict, attempt: dict) -> 
 
 def validate_features_artifacts(tag: str) -> dict:
     """Validate a normal strict matrix and its authoritative provenance."""
-    return validate_feature_path(Path(get_features_path(tag)) / FEATURES_FILE)
+    metadata = validate_feature_path(Path(get_features_path(tag)) / FEATURES_FILE)
+    assert metadata is not None
+    return metadata
 
 
 def _read_feature_contract(
@@ -362,7 +367,7 @@ def _read_feature_contract(
             return None, None
     if path.name not in (FEATURES_FILE, FEATURES_PICKLE):
         raise FeatureArtifactValidationError("Only the verified canonical descriptor matrix is consumable")
-    paths = {
+    paths: dict[str, str | Path] = {
         "csv": os.path.join(base, FEATURES_FILE),
         "metadata": os.path.join(base, FEATURES_METADATA),
         "results": os.path.join(base, DESCRIPTOR_RESULTS),
@@ -574,21 +579,36 @@ def load_features_table(tag: str, *, allow_legacy: bool = False) -> Tuple[pd.Dat
     return read_feature_path(path, allow_legacy=allow_legacy), path
 
 
-def resolve_features_csv(tag: str, base_dir: str = None, *, allow_legacy: bool = False) -> str:
+def resolve_features_csv(
+    tag: str,
+    base_dir: str | None = None,
+    *,
+    allow_legacy: bool = False,
+) -> str:
     """Locate the verified canonical CSV; legacy fallback is opt-in."""
     path = _select_features_csv(tag, base_dir, allow_legacy=allow_legacy, latest=False)
     validate_feature_path(path, allow_legacy=allow_legacy)
     return path
 
 
-def resolve_features_csv_latest(tag: str, base_dir: str = None, *, allow_legacy: bool = False) -> str:
+def resolve_features_csv_latest(
+    tag: str,
+    base_dir: str | None = None,
+    *,
+    allow_legacy: bool = False,
+) -> str:
     """Locate the canonical CSV, or latest explicitly requested legacy CSV."""
     path = _select_features_csv(tag, base_dir, allow_legacy=allow_legacy, latest=True)
     validate_feature_path(path, allow_legacy=allow_legacy)
     return path
 
 
-def load_features(tag: str, base_dir: str = None, *, allow_legacy: bool = False) -> pd.DataFrame:
+def load_features(
+    tag: str,
+    base_dir: str | None = None,
+    *,
+    allow_legacy: bool = False,
+) -> pd.DataFrame:
     """Load a verified matrix from the default or explicitly supplied results root."""
     path = _select_features_csv(tag, base_dir, allow_legacy=allow_legacy, latest=base_dir is None)
     df = read_feature_path(path, allow_legacy=allow_legacy)
@@ -614,7 +634,7 @@ def load_df(path: str, allow_pickle: bool = False) -> pd.DataFrame:
 
 # Canonical products in the statistics/pruning dependency chain. Each pair
 # shares a sidecar; parent hashes bind the actual intermediate inputs.
-_DERIVED_PRODUCTS = {
+_DERIVED_PRODUCTS: dict[str, tuple[str, str, str | None]] = {
     "base": ("features/correlations/base_correlation_stats.csv",
              "features/correlations/base_correlation_metadata.json", None),
     "hddf": ("features/correlations/hddf_correlation_stats.csv",
@@ -639,6 +659,8 @@ def _matrix_identity(metadata: dict) -> dict:
 def _load_features_with_identity(tag: str) -> tuple[pd.DataFrame, dict]:
     path = _select_features_csv(tag, None, allow_legacy=False, latest=True)
     metadata, table = _read_feature_contract(Path(path))
+    assert metadata is not None
+    assert table is not None
     return table, _matrix_identity(metadata)
 
 
@@ -650,6 +672,7 @@ def _derived_kind(relative: str) -> str | None:
 
 def _derived_parent_hashes(root: Path, kind: str) -> dict:
     parent = _DERIVED_PRODUCTS[kind][2]
+    assert parent is not None
     data, sidecar, _ = _DERIVED_PRODUCTS[parent]
     return {"data": _file_sha256(root / data), "metadata": _file_sha256(root / sidecar)}
 
@@ -665,7 +688,9 @@ def _derived_provenance(root: Path, kind: str, matrix: dict, *, parent_hashes=No
 
 def _require_same_parent(root: Path, kind: str, matrix: dict, parent_hashes: dict) -> None:
     """Do not attribute a calculation to a replacement intermediate."""
-    _validate_derived(root, _DERIVED_PRODUCTS[kind][2], matrix)
+    parent = _DERIVED_PRODUCTS[kind][2]
+    assert parent is not None
+    _validate_derived(root, parent, matrix)
     _require_contract(_derived_parent_hashes(root, kind) == parent_hashes,
                       f"{kind} input changed during calculation; rerun the stage")
 
@@ -696,12 +721,18 @@ def _validate_derived(root: Path, kind: str, matrix: dict) -> dict:
 def _current_derived_outputs(root: Path, outputs: Iterable[str], *, matrix=None) -> list[str]:
     """Filter inventory without removing historical files or operation records."""
     outputs = list(outputs)
-    kinds = {_derived_kind(path) for path in outputs} - {None}
+    kinds = {
+        kind
+        for path in outputs
+        if (kind := _derived_kind(path)) is not None
+    }
     if not kinds:
         return outputs
     if matrix is None:
         try:
-            matrix = _matrix_identity(validate_feature_path(root / "features/full/features.csv"))
+            metadata = validate_feature_path(root / "features/full/features.csv")
+            assert metadata is not None
+            matrix = _matrix_identity(metadata)
         except (OSError, ValueError, TypeError, KeyError):
             return [path for path in outputs if _derived_kind(path) is None]
     current = set()
@@ -722,7 +753,9 @@ def _validate_derived_path(path: Path) -> None:
             parts = Path(relative).parts
             if path.parts[-len(parts):] == parts:
                 root = path.parents[len(parts) - 1]
-                matrix = _matrix_identity(validate_feature_path(root / "features/full/features.csv"))
+                metadata = validate_feature_path(root / "features/full/features.csv")
+                assert metadata is not None
+                matrix = _matrix_identity(metadata)
                 _validate_derived(root, kind, matrix)
                 return
 
@@ -756,7 +789,12 @@ def _load_current_selection(tag: str, table: pd.DataFrame, matrix: dict, exclude
     return [name for name in selected if name not in excluded]
 
 
-def load_selected_features(tag: str, excluded: Iterable[str] = None, *, allow_legacy=False) -> List[str]:
+def load_selected_features(
+    tag: str,
+    excluded: Iterable[str] | None = None,
+    *,
+    allow_legacy=False,
+) -> List[str]:
     """Load a current pruning selection; legacy text is explicit and unverified."""
     if allow_legacy and not any(Path(get_features_path(tag), name).exists() for name in (
         FEATURES_FILE, FEATURES_METADATA, DESCRIPTOR_RESULTS, DESCRIPTOR_ATTEMPT_STATUS,
