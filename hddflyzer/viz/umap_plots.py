@@ -156,8 +156,8 @@ def _find_features_file(tag: str) -> str:
     return max(candidates, key=os.path.getmtime)
 
 
-def _detect_combos(df: pd.DataFrame) -> Dict[str, Set[Tuple]]:
-    combos: Dict[str, Set[Tuple]] = {
+def _detect_combos(df: pd.DataFrame) -> Dict[str, List[Tuple[int, float]]]:
+    combos: Dict[str, Set[Tuple[int, float]]] = {
         "combined": set(), "base": set(), "hddf": set()}
     regex = re.compile(
         r"UMAP[12]_(combined|base|hddf)_nn(\d+)_dist([0-9]*\.?[0-9]+)")
@@ -170,9 +170,9 @@ def _detect_combos(df: pd.DataFrame) -> Dict[str, Set[Tuple]]:
 
 def plot_umap_features(tag: str,
                         color_col: str = "QED",
-                        nns: List[int] = None,
-                        dists: List[float] = None,
-                        kinds: List[str] = None) -> bool:
+                        nns: Optional[List[int]] = None,
+                        dists: Optional[List[float]] = None,
+                        kinds: Optional[List[str]] = None) -> bool:
     kinds = kinds or ["combined"]
     try:
         path = _find_features_file(tag)
@@ -233,8 +233,8 @@ def _detect_tanimoto_combos(df: pd.DataFrame) -> Set[Tuple]:
 
 def plot_umap_tanimoto(tag: str,
                         color_col: str = "Pathway",
-                        nns: List[int] = None,
-                        dists: List[float] = None) -> bool:
+                        nns: Optional[List[int]] = None,
+                        dists: Optional[List[float]] = None) -> bool:
     try:
         path = _find_tanimoto_file(tag)
         df = pd.read_csv(path)
@@ -292,8 +292,8 @@ def _detect_pruning_combos(df: pd.DataFrame) -> Set[Tuple]:
 
 def plot_umap_pruning(tag: str,
                        color_col: str = "QED",
-                       nns: List[int] = None,
-                       dists: List[float] = None) -> bool:
+                       nns: Optional[List[int]] = None,
+                       dists: Optional[List[float]] = None) -> bool:
     try:
         path = _find_pruning_file(tag)
         df   = pd.read_csv(path)
