@@ -4,15 +4,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from enum import Enum
 import hashlib
 import inspect
 import json
 import math
 import platform
 import re
-from typing import Iterable
+from dataclasses import dataclass
+from enum import Enum
+from types import FunctionType
+from typing import Callable, Iterable
 
 from rdkit import Chem, rdBase
 from rdkit.Chem import Descriptors, rdMolDescriptors, rdPartialCharges
@@ -288,7 +289,7 @@ class SharedChargeProbe:
         }
 
 
-def _source_sha256(value: object) -> str:
+def _source_sha256(value: Callable[..., object]) -> str:
     source = inspect.getsource(value).encode("utf-8")
     return hashlib.sha256(source).hexdigest()
 
@@ -301,20 +302,27 @@ def _verify_partial_charge_provider() -> tuple[dict[str, object] | None, str | N
         )
 
     registry, problems = build_safe_rdkit_registry()
+    wrappers: dict[str, FunctionType] = {}
     for descriptor_id in _CHARGE_DESCRIPTOR_IDS:
         if descriptor_id in problems:
             return None, f"Registry binding is ambiguous for {descriptor_id}: {problems[descriptor_id]}"
         wrapper = getattr(Descriptors, descriptor_id, None)
         if registry.get(descriptor_id) is not wrapper:
             return None, f"Registry callable identity is unverified for {descriptor_id}"
+        if not inspect.isfunction(wrapper):
+            return None, f"Wrapper signature is unverified for {descriptor_id}: TypeError"
         try:
             signature = str(inspect.signature(wrapper))
         except (TypeError, ValueError) as exc:
             return None, f"Wrapper signature is unverified for {descriptor_id}: {type(exc).__name__}"
         if signature != "(mol, force=False)":
             return None, f"Wrapper signature differs for {descriptor_id}: {signature}"
+        wrappers[descriptor_id] = wrapper
 
-    aggregate = getattr(Descriptors, "_ChargeDescriptors", None)
+    aggregate_candidate: object = getattr(Descriptors, "_ChargeDescriptors", None)
+    if not inspect.isfunction(aggregate_candidate):
+        return None, "Aggregate signature is unverified: TypeError"
+    aggregate = aggregate_candidate
     try:
         aggregate_signature = str(inspect.signature(aggregate))
     except (TypeError, ValueError) as exc:
@@ -323,7 +331,7 @@ def _verify_partial_charge_provider() -> tuple[dict[str, object] | None, str | N
         return None, f"Aggregate signature differs: {aggregate_signature}"
 
     for descriptor_id in _CHARGE_DESCRIPTOR_IDS:
-        wrapper = getattr(Descriptors, descriptor_id)
+        wrapper = wrappers[descriptor_id]
         if wrapper.__globals__.get("_ChargeDescriptors") is not aggregate:
             return None, f"Wrapper aggregate binding differs for {descriptor_id}"
     partial_charge_module = aggregate.__globals__.get("rdPartialCharges")
@@ -335,7 +343,9 @@ def _verify_partial_charge_provider() -> tuple[dict[str, object] | None, str | N
         return None, "Aggregate Gasteiger binding differs from the accredited provider"
 
     for name, expected in _CHARGE_SOURCE_SHA256.items():
-        implementation = aggregate if name == "_ChargeDescriptors" else getattr(Descriptors, name)
+        implementation = (
+            aggregate if name == "_ChargeDescriptors" else wrappers[name]
+        )
         try:
             observed = _source_sha256(implementation)
         except (OSError, TypeError) as exc:
@@ -607,15 +617,17 @@ def _collect_partial_charge_diagnostics(
     """Collect D06-CHG-01 evidence from one existing diagnostic batch."""
 
     registry, provider_failure = _verify_partial_charge_provider()
-    member_failures = {}
+    member_failures: dict[int, str | None] = {}
     for descriptor_position, item in enumerate(batch.resolved_profile.descriptors):
         if item.definition.identifier not in _CHARGE_DESCRIPTOR_IDS:
             continue
-        member_failures[descriptor_position] = (
-            provider_failure
-            if provider_failure is not None
-            else _verify_resolved_member(item, registry)
-        )
+        if provider_failure is not None:
+            member_failures[descriptor_position] = provider_failure
+        else:
+            assert registry is not None
+            member_failures[descriptor_position] = _verify_resolved_member(
+                item, registry
+            )
 
     probes = []
     evidence = []
@@ -644,7 +656,7 @@ def _collect_partial_charge_diagnostics(
                 probes.append(probe)
 
         for descriptor_position, cell in enumerate(molecule_result.descriptors):
-            evaluations = ()
+            evaluations: tuple[RuleEvaluation, ...] = ()
             if cell.descriptor_id in _CHARGE_DESCRIPTOR_IDS:
                 failure = member_failures.get(descriptor_position)
                 if failure is not None:
@@ -654,6 +666,7 @@ def _collect_partial_charge_diagnostics(
                 elif mismatch is not None:
                     evaluations = (_unresolved(mismatch),)
                 else:
+                    assert probe is not None
                     evaluations = (_evaluate_charge_cell(cell, probe),)
             evidence.append(
                 CellEvidence(
@@ -1129,15 +1142,15 @@ def _collect_bcut_diagnostics(
     """Collect D06-BCUT-01 evidence from one existing diagnostic batch."""
 
     registry, provider_failure = _verify_bcut_provider()
-    member_failures = {}
+    member_failures: dict[int, str | None] = {}
     for descriptor_position, item in enumerate(batch.resolved_profile.descriptors):
         if item.definition.identifier not in _BCUT_DESCRIPTOR_IDS:
             continue
-        member_failures[descriptor_position] = (
-            provider_failure
-            if provider_failure is not None
-            else _verify_bcut_member(item, registry)
-        )
+        if provider_failure is not None:
+            member_failures[descriptor_position] = provider_failure
+        else:
+            assert registry is not None
+            member_failures[descriptor_position] = _verify_bcut_member(item, registry)
 
     probes = []
     evidence = []
@@ -1173,7 +1186,7 @@ def _collect_bcut_diagnostics(
                 probes.append(probe)
 
         for descriptor_position, cell in enumerate(molecule_result.descriptors):
-            evaluations = ()
+            evaluations: tuple[RuleEvaluation, ...] = ()
             if cell.descriptor_id in _BCUT_DESCRIPTOR_IDS:
                 failure = member_failures.get(descriptor_position)
                 if failure is not None:
@@ -1202,6 +1215,7 @@ def _collect_bcut_diagnostics(
                 elif mismatch is not None:
                     evaluations = (_bcut_unresolved(mismatch),)
                 else:
+                    assert probe is not None
                     evaluations = (_evaluate_bcut_cell(probe),)
             evidence.append(
                 CellEvidence(
@@ -1482,9 +1496,8 @@ class DescriptorDiagnosticReport:
     def _content_document(self) -> dict[str, object]:
         engine_result = self.batch.to_dict()
         engine_result_sha256 = _canonical_document_sha256(engine_result)
-        environment = engine_result["environment"]
-        catalog = engine_result["catalog"]
         profile_document = engine_result["profile"]
+        context = self.batch.context
         return {
             "schema_version": _REPORT_SCHEMA_VERSION,
             "artifact_id": _REPORT_ARTIFACT_ID,
@@ -1503,12 +1516,12 @@ class DescriptorDiagnosticReport:
                 _registered_rule_document(rule) for rule in _REGISTERED_RULES
             ],
             "environment": {
-                "python": environment["python"],
-                "rdkit": environment["rdkit"],
-                "hddflyzer": environment["hddflyzer"],
+                "python": context.python_version,
+                "rdkit": context.rdkit_version,
+                "hddflyzer": context.hddflyzer_version,
                 "provider_versions": {
                     provider: list(versions)
-                    for provider, versions in environment["provider_versions"].items()
+                    for provider, versions in context.provider_versions
                 },
                 "platform": {
                     "system": platform.system(),
@@ -1516,12 +1529,10 @@ class DescriptorDiagnosticReport:
                 },
             },
             "provenance": {
-                "execution_context_sha256": engine_result[
-                    "execution_context_sha256"
-                ],
+                "execution_context_sha256": context.canonical_sha256,
                 "catalog": {
-                    "definition_count": catalog["definition_count"],
-                    "canonical_sha256": catalog["canonical_sha256"],
+                    "definition_count": context.catalog_definition_count,
+                    "canonical_sha256": context.catalog_canonical_sha256,
                 },
                 "profile": json.loads(
                     json.dumps(
