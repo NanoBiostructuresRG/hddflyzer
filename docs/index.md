@@ -111,7 +111,7 @@ By keeping these elements together, HDDFlyzer makes it easier to inspect generat
 ## Citation
 
 ```text
-Contreras-Torres, F. F. and Saldivar-González, F. I. (2026). HDDFlyzer: High-Dimensional Descriptor-based Feature Space Analyzer. https://github.com/NanoBiostructuresRG/hddflyzer
+Contreras-Torres, F. F., & Saldivar-Gonzalez, F. I. (2026). HDDFlyzer: High-Dimensional Descriptor-based Feature Space Analyzer (Version v0.1.6) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.20707296
 ```
 
 ## License

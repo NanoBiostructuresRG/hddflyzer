@@ -1,9 +1,10 @@
 # HDDFlyzer: High-Dimensional Descriptor-based Feature Space Analyzer
 
 [![License: LGPL v3](https://img.shields.io/badge/License-LGPL_v3-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.1.5-blue.svg)](https://pypi.org/project/hddflyzer/)
+[![Version](https://img.shields.io/badge/version-v0.1.6-blue.svg)](https://pypi.org/project/hddflyzer/)
 [![PyPI](https://img.shields.io/pypi/v/hddflyzer.svg)](https://pypi.org/project/hddflyzer/)
 [![Python](https://img.shields.io/pypi/pyversions/hddflyzer.svg)](https://pypi.org/project/hddflyzer/)
+[![CI](https://github.com/NanoBiostructuresRG/hddflyzer/actions/workflows/ci.yml/badge.svg)](https://github.com/NanoBiostructuresRG/hddflyzer/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-teal.svg)](https://nanobiostructuresrg.github.io/hddflyzer/)
 
 ---
@@ -668,6 +669,14 @@ contracts may still evolve as the real-data pipeline matures.
 
 ---
 
+## Documentation
+
+The full documentation is published at:
+
+https://nanobiostructuresrg.github.io/hddflyzer/
+
+---
+
 ## Contributing
 
 Contributions are welcome. Please open an issue before submitting a pull request.
@@ -685,18 +694,13 @@ If you use **HDDFlyzer** in your research, please cite it using the metadata in
 [CITATION.cff](CITATION.cff) or the format below:
 
 ```text
-Contreras-Torres, F. F. and Saldivar-González, F. I. (2026). HDDFlyzer: High-Dimensional Descriptor-based Feature Space Analyzer. https://github.com/NanoBiostructuresRG/hddflyzer
+Contreras-Torres, F. F., & Saldivar-González, F. I. (2026). HDDFlyzer: High-Dimensional Descriptor-based Feature Space Analyzer (Version v0.1.6) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.20707296
 ```
-
----
-
-## Author
-
-Developed by **Flavio F. Contreras-Torres** (Tecnologico de Monterrey) and **Fernanda I. Saldivar-González** (Tecnologico de Monterrey)
-Monterrey, Mexico - June 2026
 
 ---
 
 ## License
 
-LGPL-3.0-or-later. See `LICENSE`, `COPYING`, and `COPYING.LESSER`.
+This project is licensed under the terms of the
+[GNU Lesser General Public License v3.0 or later](LICENSE).
+SPDX identifier: `LGPL-3.0-or-later`.
