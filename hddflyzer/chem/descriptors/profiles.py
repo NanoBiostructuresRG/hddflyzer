@@ -103,7 +103,7 @@ def _snapshot_json(value, path: str):
         items = []
         for key, nested in value.items():
             if not isinstance(key, str):
-                raise ValueError(f"{path} contains a non-string object key")
+                raise ValueError(f"{path} contains a non-string object key")  # noqa: TRY004
             items.append((key, _snapshot_json(nested, f"{path}.{key}")))
         return _FrozenJSONMapping(tuple(sorted(items)))
     if isinstance(value, (list, tuple)):
@@ -152,7 +152,7 @@ class DescriptorRequest:
         if not isinstance(self.reference, str) or not self.reference.strip():
             raise ValueError("Descriptor reference must be a non-empty string")
         if not isinstance(self.rationale, str):
-            raise ValueError("Descriptor rationale must be a string")
+            raise ValueError("Descriptor rationale must be a string")  # noqa: TRY004
 
         raw_parameters = (
             tuple(self.parameters.items())
@@ -243,7 +243,7 @@ class ProfileDefinition:
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"Profile {field_name} must be a non-empty string")
         if not isinstance(self.selection_rationale, str):
-            raise ValueError("Profile selection_rationale must be a string")
+            raise ValueError("Profile selection_rationale must be a string")  # noqa: TRY004
 
 
 @dataclass(frozen=True)

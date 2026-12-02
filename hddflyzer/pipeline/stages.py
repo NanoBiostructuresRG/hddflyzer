@@ -19,7 +19,7 @@ class FunctionStage:
         try:
             ok = bool(self.operation(context))
             message = "completed" if ok else "failed"
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             ok = False
             message = f"{type(exc).__name__}: {exc}"
             print(f"[ERROR] {self.name}: {message}")

@@ -163,7 +163,7 @@ def run(tag: str) -> bool:
     try:
         registry_path = ensure_registry(tag)
         df = load_registry(tag, valid_only=True)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"[ERROR] {e}")
         return False
 

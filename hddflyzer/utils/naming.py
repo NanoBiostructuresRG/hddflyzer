@@ -18,7 +18,7 @@ def sanitize_tag(tag: str) -> str:
 def validate_tag(tag: str) -> str:
     """Return a safe tag or raise ValueError for path-like input."""
     if not isinstance(tag, str):
-        raise ValueError("Tag must be a string.")
+        raise ValueError("Tag must be a string.")  # noqa: TRY004
     clean = tag.strip()
     if not clean:
         raise ValueError("Tag must not be empty.")

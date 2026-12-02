@@ -204,7 +204,7 @@ def compare_descriptor_groups(
     chemical interpretation.
     """
     if not isinstance(descriptors, DescriptorSpace):
-        raise ValueError("Expected DescriptorSpace for descriptors.")
+        raise ValueError("Expected DescriptorSpace for descriptors.")  # noqa: TRY004
     if not isinstance(min_group_size, int) or min_group_size < 1:
         raise ValueError("min_group_size must be a positive integer.")
 
@@ -290,9 +290,9 @@ def descriptor_projection_correlations(
     interpretations.
     """
     if not isinstance(descriptors, DescriptorSpace):
-        raise ValueError("Expected DescriptorSpace for descriptors.")
+        raise ValueError("Expected DescriptorSpace for descriptors.")  # noqa: TRY004
     if not isinstance(projection, ProjectionSpace):
-        raise ValueError("Expected ProjectionSpace for projection.")
+        raise ValueError("Expected ProjectionSpace for projection.")  # noqa: TRY004
     descriptors, projection = align_spaces(descriptors, projection)
 
     feature_names = _numeric_descriptor_features(descriptors)
@@ -574,9 +574,9 @@ def _aligned_similarity_projection(
 ) -> tuple[SimilaritySpace, ProjectionSpace]:
     """Align and type-check a similarity/projection pair."""
     if not isinstance(similarity, SimilaritySpace):
-        raise ValueError("Expected SimilaritySpace for similarity.")
+        raise ValueError("Expected SimilaritySpace for similarity.")  # noqa: TRY004
     if not isinstance(projection, ProjectionSpace):
-        raise ValueError("Expected ProjectionSpace for projection.")
+        raise ValueError("Expected ProjectionSpace for projection.")  # noqa: TRY004
     aligned_similarity, aligned_projection = align_spaces(similarity, projection)
     return aligned_similarity, aligned_projection
 

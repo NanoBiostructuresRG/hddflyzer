@@ -93,7 +93,7 @@ def inspect_provider_parameter_evidence(
         return ProviderParameterEvidence(None, (), (), (), (), False)
     try:
         parameters = tuple(inspect.signature(calculator).parameters.values())
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         return ProviderParameterEvidence(
             None,
             (),
@@ -147,7 +147,7 @@ def inspect_provider_parameter_evidence(
                 known_defaults.append((parameter.name, str(default)))
             else:
                 opaque_defaults.append(parameter.name)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         return ProviderParameterEvidence(
             None,
             (),

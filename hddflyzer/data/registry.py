@@ -197,7 +197,7 @@ def run_prepare(tag: str, input_file: str | None = None) -> bool:
     try:
         prepare_registry(tag, input_file=input_file)
         return True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"[ERROR] {e}")
         return False
 

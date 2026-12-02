@@ -598,18 +598,18 @@ def load_workflow_run(
 def _validate_manifest(manifest: Any, manifest_path: Path) -> None:
     """Validate the minimal manifest structure required for reconstruction."""
     if not isinstance(manifest, dict):
-        raise ValueError(f"Manifest must be a JSON object: {manifest_path}")
+        raise ValueError(f"Manifest must be a JSON object: {manifest_path}")  # noqa: TRY004
     if not isinstance(manifest.get("tag"), str):
-        raise ValueError(f"Manifest missing string tag: {manifest_path}")
+        raise ValueError(f"Manifest missing string tag: {manifest_path}")  # noqa: TRY004
     if not isinstance(manifest.get("operations"), list):
-        raise ValueError(f"Manifest missing operations list: {manifest_path}")
+        raise ValueError(f"Manifest missing operations list: {manifest_path}")  # noqa: TRY004
     if not isinstance(manifest.get("current_outputs"), list):
-        raise ValueError(
+        raise ValueError(  # noqa: TRY004
             f"Manifest missing current_outputs list: {manifest_path}")
     if not isinstance(manifest.get("workflow_contract"), dict):
-        raise ValueError(
+        raise ValueError(  # noqa: TRY004
             f"Manifest missing workflow_contract object: {manifest_path}")
     output_categories = manifest.get("output_categories", {})
     if not isinstance(output_categories, dict):
-        raise ValueError(
+        raise ValueError(  # noqa: TRY004
             f"Manifest output_categories must be an object: {manifest_path}")

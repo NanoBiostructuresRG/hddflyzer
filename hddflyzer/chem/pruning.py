@@ -226,8 +226,7 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
         f.write("=" * 50 + "\n\n")
         f.write(f"Tag: {tag}\nThreshold: |r| >= {threshold:.2f}\n")
         f.write(f"Total: {summary['n_selected']}\n\n")
-        for feat in summary["selected_features"]:
-            f.write(f"{feat}\n")
+        f.writelines(f"{feat}\n" for feat in summary["selected_features"])
     summary.update(_derived_provenance(root, "pruning", matrix, parent_hashes=parent_hashes))
     with open(metadata_path, "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)

@@ -265,7 +265,7 @@ def _load_json(path: Path) -> dict:
     except JSONDecodeError as e:
         raise ValueError(f"Invalid metadata JSON: {path}") from e
     if not isinstance(data, dict):
-        raise ValueError(f"Metadata JSON must be an object: {path}")
+        raise ValueError(f"Metadata JSON must be an object: {path}")  # noqa: TRY004
     return data
 
 

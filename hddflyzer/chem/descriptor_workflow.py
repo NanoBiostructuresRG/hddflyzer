@@ -729,7 +729,7 @@ def _publish_normal(
                     os.replace(backups[target], target)
                 else:
                     target.unlink(missing_ok=True)
-            except BaseException as restore_exc:
+            except BaseException as restore_exc:  # noqa: BLE001
                 failures.append(
                     f"{target}: {type(restore_exc).__name__}: {restore_exc}"
                 )

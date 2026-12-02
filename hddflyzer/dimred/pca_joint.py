@@ -214,7 +214,7 @@ def run(tag_a: str, tag_b: str) -> bool:
                 df_a, df_b, tag_a, tag_b, cols_space)
             generated_files.extend(save_joint_outputs(
                 out_dir, pair_tag, coords_joint, coords_a, coords_b, meta))
-        except (ValueError, Exception) as e:
+        except (ValueError, Exception) as e:  # noqa: BLE001
             print(f"[ERROR] {space} PCA failed: {e}")
             success = False
 

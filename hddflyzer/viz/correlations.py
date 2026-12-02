@@ -53,7 +53,7 @@ def _resolve_hddf_source(source) -> tuple[str, str | None, pd.DataFrame | None]:
                 "HDDF scatter plots."
             )
         if not isinstance(source.data, pd.DataFrame):
-            raise ValueError(
+            raise ValueError(  # noqa: TRY004
                 "LoadedArtifact data must be a pandas DataFrame for "
                 "HDDF scatter plots."
             )

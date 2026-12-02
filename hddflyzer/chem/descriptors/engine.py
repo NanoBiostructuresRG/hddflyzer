@@ -524,7 +524,7 @@ def _parse_molecule(value: object) -> _ParsedMolecule:
     parser.allowCXSMILES = True
     try:
         molecule = Chem.MolFromSmiles(smiles_field, parser)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         return _ParsedMolecule(
             None,
             value,
@@ -558,7 +558,7 @@ def _parse_molecule(value: object) -> _ParsedMolecule:
         canonical = Chem.MolToSmiles(
             molecule, canonical=True, isomericSmiles=True
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         return _ParsedMolecule(
             None,
             value,
@@ -630,7 +630,7 @@ def _base_result(
     *,
     status: DescriptorResultStatus,
     reason: DescriptorReason,
-    value: int | float | None = None,
+    value: float | None = None,
     invocation_mode: ExecutionMode | None = None,
     error_type: str | None = None,
     error_message: str | None = None,
@@ -886,7 +886,7 @@ class DescriptorEngine:
             if calculator is None:
                 raise TypeError("'NoneType' object is not callable")
             value = calculator(Chem.Mol(molecule), **parameters)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             return _base_result(
                 item,
                 parameter_evidence,

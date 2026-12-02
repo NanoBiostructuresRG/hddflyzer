@@ -425,7 +425,7 @@ def _probe_partial_charges(
     charges = []
     try:
         rdPartialCharges.ComputeGasteigerCharges(molecule)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         return SharedChargeProbe(
             probe_id,
             molecule_position,
@@ -448,7 +448,7 @@ def _probe_partial_charges(
             continue
         try:
             charge = float(atom.GetProp("_GasteigerCharge"))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             observations.append(
                 ProbeObservation(
                     atom_position,
@@ -983,7 +983,7 @@ def _probe_bcut_vector(
 ) -> SharedBCUTProbe:
     try:
         raw_vector = rdMolDescriptors.BCUT2D(Chem.Mol(molecule))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         vector_type = type(exc).__name__
         vector_message = str(exc)
         element = _missing_gasteiger_element(vector_type, vector_message)
@@ -997,7 +997,7 @@ def _probe_bcut_vector(
                 rdPartialCharges.ComputeGasteigerCharges(
                     Chem.Mol(molecule), 12, True
                 )
-            except Exception as contrast_exc:
+            except Exception as contrast_exc:  # noqa: BLE001
                 contrast_type = type(contrast_exc).__name__
                 contrast_message = str(contrast_exc)
                 contrast_element = _missing_gasteiger_element(
