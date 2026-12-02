@@ -25,35 +25,43 @@ Usage
     python -m hddflyzer.dimred.umap pruning  aocd
 """
 
+import glob
+import importlib.util
+import json
 import os
 import sys
-import glob
-import json
 import warnings
-import importlib.util
+from datetime import datetime
 from importlib import metadata as importlib_metadata
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import sklearn
 from sklearn.preprocessing import StandardScaler
-from typing import Dict, List, Optional, Tuple
-from datetime import datetime
 
-from hddflyzer.config import get_features_path, get_path
-from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.utils.descriptors import (
-    categorize_descriptors,
-    get_zero_variance_descriptors,
-)
+from hddflyzer.config import get_dataset_path, get_path
 from hddflyzer.io import (
     EXCLUDED_SIMILARITY_FEATURES,
     align_tanimoto_with_npclassifier,
     load_features_table,
     load_npclassifier_success,
-    load_selected_features,
     load_tanimoto,
     update_manifest,
 )
+from hddflyzer.io.readers import (
+    _derived_parent_hashes,
+    _derived_provenance,
+    _load_current_selection,
+    _load_features_with_identity,
+    _require_same_parent,
+)
+from hddflyzer.utils.descriptors import (
+    categorize_descriptors,
+    get_zero_variance_descriptors,
+)
+from hddflyzer.utils.naming import sanitize_tag
+
 
 def _is_umap_available() -> bool:
     try:
@@ -65,9 +73,9 @@ def _is_umap_available() -> bool:
 _UMAP_AVAILABLE = _is_umap_available()
 
 try:
+    from numpy import isfinite
     from scipy.linalg import orthogonal_procrustes
     from scipy.stats import pearsonr
-    from numpy import isfinite
     _SCIPY_AVAILABLE = True
 except ImportError:
     _SCIPY_AVAILABLE = False
@@ -131,7 +139,7 @@ def _run_umap(
     return reducer.fit_transform(X)
 
 
-def _package_version(package: str) -> Optional[str]:
+def _package_version(package: str) -> str | None:
     """Return installed package version without importing heavy modules."""
     try:
         return importlib_metadata.version(package)
@@ -139,7 +147,7 @@ def _package_version(package: str) -> Optional[str]:
         return None
 
 
-def _library_versions() -> Dict[str, Optional[str]]:
+def _library_versions() -> dict[str, str | None]:
     """Versions relevant for UMAP reproducibility."""
     versions = {
         "python": sys.version.split()[0],
@@ -154,7 +162,7 @@ def _library_versions() -> Dict[str, Optional[str]]:
     return versions
 
 
-def _umap_parameters(seed: int, metric: str) -> Dict:
+def _umap_parameters(seed: int, metric: str) -> dict:
     """Canonical UMAP parameters persisted in metadata."""
     return {
         "random_state": seed,
@@ -167,7 +175,7 @@ def _umap_parameters(seed: int, metric: str) -> Dict:
     }
 
 
-def _umap_interpretation(mode: str, compute_separate: bool = False) -> Dict:
+def _umap_interpretation(mode: str, compute_separate: bool = False) -> dict:
     """Return reusable metadata explaining UMAP coordinate spaces."""
     spaces = {
         "combined": (
@@ -222,7 +230,7 @@ def _align_procrustes(reference: np.ndarray, target: np.ndarray) -> np.ndarray:
     return tgt_c @ R
 
 
-def _id_columns(df: pd.DataFrame, idx) -> Dict:
+def _id_columns(df: pd.DataFrame, idx) -> dict:
     data = {}
     for col in ("identifier", "ID", "id", "SMILES"):
         if col in df.columns:
@@ -231,7 +239,7 @@ def _id_columns(df: pd.DataFrame, idx) -> Dict:
     return data
 
 
-def _clean_legacy_outputs(output_dir: str, patterns: List[str]) -> None:
+def _clean_legacy_outputs(output_dir: str, patterns: list[str]) -> None:
     """Remove obsolete files from previous output layouts."""
     for pattern in patterns:
         for path in glob.glob(os.path.join(output_dir, pattern)):
@@ -245,8 +253,8 @@ def _clean_legacy_outputs(output_dir: str, patterns: List[str]) -> None:
 
 def run_features(
     tag: str,
-    n_neighbors_list: List[int] = None,
-    min_dist_list: List[float] = None,
+    n_neighbors_list: list[int] | None = None,
+    min_dist_list: list[float] | None = None,
     seed: int = UMAP_RANDOM_STATE,
     min_samples: int = 10,
     compute_separate: bool = True,
@@ -266,12 +274,11 @@ def run_features(
     n_neighbors_list = n_neighbors_list or DEFAULT_N_NEIGHBORS
     min_dist_list    = min_dist_list    or DEFAULT_MIN_DIST
     output_dir       = get_path("umap", tag, "features")
-    os.makedirs(output_dir, exist_ok=True)
 
     try:
         df = _load_dataset(tag)
-    except FileNotFoundError as e:
-        print(f"[ERROR] {e}")
+    except FileNotFoundError as exc:
+        print(f"[ERROR] {exc}")
         return False
 
     # Descriptor selection
@@ -279,7 +286,11 @@ def run_features(
         df.select_dtypes(include=[np.number])
           .replace([np.inf, -np.inf], np.nan)
     )
-    cats     = categorize_descriptors(df.columns.tolist(), zero_vars)
+    try:
+        cats = categorize_descriptors(df.columns.tolist(), zero_vars, require_complete=True)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}")
+        return False
     all_desc = cats["all_base"] + cats["hddf"]
     all_desc = [c for c in all_desc if c in df.columns]
 
@@ -320,7 +331,6 @@ def run_features(
 
     # Cache results
     cache = {}
-    param_combos = []
     for nn_safe in unique_nn:
         for min_dist in min_dist_list:
             key = (nn_safe, min_dist)
@@ -375,6 +385,7 @@ def run_features(
     coords_path = os.path.join(output_dir, f"umap_features_coordinates{sfx}.csv")
     meta_path   = os.path.join(output_dir, f"umap_features_metadata{sfx}.json")
 
+    os.makedirs(output_dir, exist_ok=True)
     coords_df.to_csv(coords_path, index=False)
     _clean_legacy_outputs(output_dir, ["umap_coordinates*.csv", "umap_metadata*.json"])
 
@@ -420,7 +431,7 @@ def run_features(
         json.dump(meta, f, ensure_ascii=False, indent=2)
     update_manifest(tag, "dimred.umap.features", [coords_path, meta_path], meta)
 
-    print(f"[OK] UMAP (features) complete.")
+    print("[OK] UMAP (features) complete.")
     print(f"     Coordinates : {coords_path}")
     print(f"     Metadata    : {meta_path}")
     return True
@@ -432,8 +443,8 @@ def run_features(
 
 def run_tanimoto(
     tag: str,
-    n_neighbors_list: List[int] = None,
-    min_dist_list: List[float] = None,
+    n_neighbors_list: list[int] | None = None,
+    min_dist_list: list[float] | None = None,
     seed: int = UMAP_RANDOM_STATE,
     min_samples: int = 10,
 ) -> bool:
@@ -522,7 +533,7 @@ def run_tanimoto(
         json.dump(params, f, ensure_ascii=False, indent=2)
     update_manifest(tag, "dimred.umap.tanimoto", [coords_path, params_path], params)
 
-    print(f"[OK] UMAP (tanimoto) complete.")
+    print("[OK] UMAP (tanimoto) complete.")
     print(f"     Coordinates : {coords_path}")
     print(f"     Parameters  : {params_path}")
     return True
@@ -534,8 +545,8 @@ def run_tanimoto(
 
 def run_pruning(
     tag: str,
-    n_neighbors_list: List[int] = None,
-    min_dist_list: List[float] = None,
+    n_neighbors_list: list[int] | None = None,
+    min_dist_list: list[float] | None = None,
     seed: int = UMAP_RANDOM_STATE,
     min_samples: int = 10,
 ) -> bool:
@@ -555,12 +566,12 @@ def run_pruning(
     n_neighbors_list = n_neighbors_list or DEFAULT_N_NEIGHBORS
     min_dist_list    = min_dist_list    or DEFAULT_MIN_DIST
     output_dir       = get_path("umap", tag, "pruning")
-    os.makedirs(output_dir, exist_ok=True)
-
+    root = Path(get_dataset_path(tag))
     try:
-        df       = _load_dataset(tag)
-        features = load_selected_features(tag, excluded=EXCLUDED_FOR_UMAP)
-    except FileNotFoundError as e:
+        df, matrix = _load_features_with_identity(tag)
+        features = _load_current_selection(tag, df, matrix, EXCLUDED_FOR_UMAP)
+        parent_hashes = _derived_parent_hashes(root, "umap")
+    except (OSError, ValueError) as e:
         print(f"[ERROR] {e}")
         return False
 
@@ -568,7 +579,7 @@ def run_pruning(
         print(f"[ERROR] Too few selected features ({len(features)}).")
         return False
 
-    base_desc = [c for c in features if c in df.columns]
+    base_desc = features
     if len(base_desc) < 2:
         print(f"[ERROR] Too few features present in dataset ({len(base_desc)}).")
         return False
@@ -618,6 +629,12 @@ def run_pruning(
     coords_path = os.path.join(output_dir, "umap_pruning_coordinates.csv")
     meta_path   = os.path.join(output_dir, "umap_pruning_metadata.json")
 
+    try:
+        _require_same_parent(root, "umap", matrix, parent_hashes)
+    except (OSError, ValueError) as exc:
+        print(f"[ERROR] {exc}")
+        return False
+    os.makedirs(output_dir, exist_ok=True)
     coords_df.to_csv(coords_path, index=False)
     _clean_legacy_outputs(output_dir, ["umap_coordinates*.csv", "umap_metadata*.json"])
     meta = {
@@ -634,11 +651,12 @@ def run_pruning(
         "coordinate_spaces": _umap_interpretation("pruning"),
         "timestamp": datetime.now().isoformat(),
     }
+    meta.update(_derived_provenance(root, "umap", matrix, parent_hashes=parent_hashes))
     with open(meta_path, "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
     update_manifest(tag, "dimred.umap.pruning", [coords_path, meta_path], meta)
 
-    print(f"[OK] UMAP (pruning) complete.")
+    print("[OK] UMAP (pruning) complete.")
     print(f"     Coordinates : {coords_path}")
     print(f"     Metadata    : {meta_path}")
     return True

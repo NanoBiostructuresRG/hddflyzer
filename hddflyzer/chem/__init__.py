@@ -18,6 +18,24 @@ All other submodules are RDKit-independent.
 """
 
 # RDKit-independent imports (always available)
+from .feature_curation import (
+    curate_features,
+)
+from .feature_curation import (
+    run as run_feature_curation,
+)
+from .npclassifier import (
+    NPClassifierClient,
+)
+from .npclassifier import (
+    run as run_npclassifier,
+)
+from .pruning import (
+    DEFAULT_THRESHOLD,
+)
+from .pruning import (
+    run as run_pruning,
+)
 from .stats import (
     HDDF_COLUMNS,
     HDDF_NAMES,
@@ -25,27 +43,15 @@ from .stats import (
     run_base_stats,
     run_hddf_stats,
 )
-
-from .pruning import (
-    DEFAULT_THRESHOLD,
-    run as run_pruning,
-)
-
-from .npclassifier import (
-    NPClassifierClient,
-    run as run_npclassifier,
-)
-
 from .tanimoto_sampling import (
     DEFAULTS as TANIMOTO_SAMPLING_DEFAULTS,
-    stratify,
-    balanced_sample,
-    run as run_tanimoto_sampling,
 )
-
-from .feature_curation import (
-    curate_features,
-    run as run_feature_curation,
+from .tanimoto_sampling import (
+    balanced_sample,
+    stratify,
+)
+from .tanimoto_sampling import (
+    run as run_tanimoto_sampling,
 )
 
 _LAZY_EXPORTS = {
@@ -74,22 +80,31 @@ _LAZY_EXPORTS = {
 }
 
 __all__ = [
+    "DEFAULT_THRESHOLD",
     "HDDF_COLUMNS",
     "HDDF_NAMES",
     "NONCORR_THRESHOLD",
-    "run_base_stats",
-    "run_hddf_stats",
-    "DEFAULT_THRESHOLD",
-    "run_pruning",
-    "NPClassifierClient",
-    "run_npclassifier",
+    "REFERENCE_MOLECULES",
     "TANIMOTO_SAMPLING_DEFAULTS",
-    "stratify",
+    "NPClassifierClient",
     "balanced_sample",
-    "run_tanimoto_sampling",
+    "build_morgan_fps",
+    "calculate_fingerprint_similarities",
+    "calculate_mcs_features",
+    "calculate_molecular_descriptors",
+    "compute_tanimoto_matrix",
     "curate_features",
+    "run_base_stats",
     "run_feature_curation",
-    *_LAZY_EXPORTS,
+    "run_feature_engineering",
+    "run_hddf_stats",
+    "run_npclassifier",
+    "run_pruning",
+    "run_reference_features",
+    "run_tanimoto",
+    "run_tanimoto_sampling",
+    "stats_from_matrix",
+    "stratify",
 ]
 
 

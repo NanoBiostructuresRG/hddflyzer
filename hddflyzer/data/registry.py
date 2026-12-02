@@ -16,14 +16,13 @@ share the same molecule base.
 import glob
 import os
 import sys
-from typing import Optional, Tuple
 
 import pandas as pd
 
 from hddflyzer.config import DATA_DIR, get_path
+from hddflyzer.io import update_manifest
 from hddflyzer.utils.columns import find_id_column, find_smiles_column
 from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.io import update_manifest
 
 try:
     from rdkit import Chem
@@ -58,7 +57,7 @@ def resolve_registry_csv(tag: str) -> str:
     return get_path("registry", tag, "molecules.csv")
 
 
-def _normalize_smiles(smiles: object) -> Tuple[str, str, bool, str]:
+def _normalize_smiles(smiles: object) -> tuple[str, str, bool, str]:
     raw = "" if pd.isna(smiles) else str(smiles).strip()
     if not raw or raw.lower() in ("nan", "none", "null", "na"):
         return raw, "", False, "empty_smiles"
@@ -72,7 +71,7 @@ def _normalize_smiles(smiles: object) -> Tuple[str, str, bool, str]:
     return raw, Chem.MolToSmiles(mol, canonical=True), True, "valid"
 
 
-def build_registry_frame(df: pd.DataFrame, source_file: str = "") -> Tuple[pd.DataFrame, dict]:
+def build_registry_frame(df: pd.DataFrame, source_file: str = "") -> tuple[pd.DataFrame, dict]:
     """Build a canonical registry DataFrame and core metadata from input rows."""
     smiles_col = find_smiles_column(df)
     try:
@@ -108,8 +107,8 @@ def build_registry_frame(df: pd.DataFrame, source_file: str = "") -> Tuple[pd.Da
     meta = {
         "source_id_column": id_col,
         "source_smiles_column": smiles_col,
-        "n_source_rows": int(len(df)),
-        "n_registry_rows": int(len(reg)),
+        "n_source_rows": len(df),
+        "n_registry_rows": len(reg),
         "n_valid_smiles": int(reg["valid_smiles"].sum()),
         "duplicates_removed_by_identifier": int(duplicates_removed),
         "validation": validation,
@@ -119,9 +118,9 @@ def build_registry_frame(df: pd.DataFrame, source_file: str = "") -> Tuple[pd.Da
 
 def prepare_registry(
     tag: str,
-    input_file: Optional[str] = None,
+    input_file: str | None = None,
     data_dir: str = DATA_DIR,
-    output_dir: Optional[str] = None,
+    output_dir: str | None = None,
 ) -> str:
     """
     Create the canonical molecule registry for a tag.
@@ -194,11 +193,11 @@ def validate_registry_frame(df: pd.DataFrame) -> dict:
     }
 
 
-def run_prepare(tag: str, input_file: Optional[str] = None) -> bool:
+def run_prepare(tag: str, input_file: str | None = None) -> bool:
     try:
         prepare_registry(tag, input_file=input_file)
         return True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"[ERROR] {e}")
         return False
 

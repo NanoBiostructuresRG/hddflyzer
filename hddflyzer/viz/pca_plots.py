@@ -16,17 +16,15 @@ Usage
     python -m hddflyzer.viz.pca_plots collections <tag_a> <tag_b> [--space BASE|HDDF|BOTH]
 """
 
+import json
 import os
 import sys
-import json
-import argparse
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 import seaborn as sns
 from matplotlib.ticker import FormatStrFormatter
-from scipy.stats import pearsonr
-from typing import Optional
 
 from hddflyzer.config import get_path
 from hddflyzer.utils.naming import sanitize_tag
@@ -127,7 +125,7 @@ def plot_analysis(tag: str) -> bool:
     ]
 
     for X, evr, cbar_label, color_vals, cmap, fname in scatter_configs:
-        fig, ax = plt.subplots(figsize=(8, 6))
+        _fig, ax = plt.subplots(figsize=(8, 6))
         sc = ax.scatter(X[:, 0], X[:, 1], c=color_vals,
                         alpha=0.6, s=26, cmap=cmap, vmin=0, vmax=1)
         _style_ax(ax,
@@ -140,7 +138,7 @@ def plot_analysis(tag: str) -> bool:
         plt.close()
 
     # Overlay BASE vs HDDF
-    fig, ax = plt.subplots(figsize=(8, 8))
+    _fig, ax = plt.subplots(figsize=(8, 8))
     ax.scatter(Xb[:, 0], Xb[:, 1], alpha=0.40, s=22,
                label=f"{tag.upper()}-base ({len(meta['base_valid'])})",
                color=_HUSL_BASE)
@@ -155,7 +153,7 @@ def plot_analysis(tag: str) -> bool:
     plt.close()
 
     # PC correlation between spaces
-    fig, ax = plt.subplots(figsize=(8, 7))
+    _fig, ax = plt.subplots(figsize=(8, 7))
     ax.scatter(Xb[:, 0], Xh[:, 0], alpha=0.40, s=22,
                label=f"PC1 (|r|={c1:.3f})", color=_HUSL_BASE)
     ax.scatter(Xb[:, 1], Xh[:, 1], alpha=0.60, s=24,
@@ -221,7 +219,7 @@ def plot_collections_space(pair_tag: str, tag_a: str, tag_b: str,
     df_a = coords[coords["dataset"] == tag_a]
     df_b = coords[coords["dataset"] == tag_b]
 
-    fig, ax = plt.subplots(figsize=(8, 7))
+    _fig, ax = plt.subplots(figsize=(8, 7))
     ax.scatter(df_a["PC1"], df_a["PC2"], s=24, alpha=0.60,
                label=tag_a.upper(), color=col_a)
     ax.scatter(df_b["PC1"], df_b["PC2"], s=24, alpha=0.60,

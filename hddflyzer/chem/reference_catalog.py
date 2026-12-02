@@ -2,10 +2,8 @@
 
 """Reference molecule catalog and CLI selection helpers."""
 
-from typing import Dict, Optional
 
-
-REFERENCE_MOLECULES: Dict[str, str] = {
+REFERENCE_MOLECULES: dict[str, str] = {
     "rosiglitazone": "CN(CCOC1=CC=C(C=C1)CC2C(=O)NC(=O)S2)C3=CC=CC=N3",
     "pioglitazone":  "CCC1=CN=C(C=C1)CCOC2=CC=C(C=C2)CC3C(=O)NC(=O)S3",
     "rimonabant":    "CC1=C(N(N=C1C(=O)NN2CCCCC2)C3=C(C=C(C=C3)Cl)Cl)C4=CC=C(C=C4)Cl",
@@ -27,7 +25,7 @@ def list_reference_molecules(show_examples: bool = True) -> None:
         print("  hddflyzer chem reference-features aocd --reference")
 
 
-def resolve_reference_name(selection: str) -> Optional[str]:
+def resolve_reference_name(selection: str) -> str | None:
     """Resolve a reference selection by 1-based number or molecule name."""
     if selection is None:
         return None
@@ -49,7 +47,7 @@ def resolve_reference_name(selection: str) -> Optional[str]:
     return None
 
 
-def prompt_reference_name() -> Optional[str]:
+def prompt_reference_name() -> str | None:
     """Ask the CLI user to choose one built-in reference molecule."""
     list_reference_molecules(show_examples=False)
     try:
@@ -59,7 +57,7 @@ def prompt_reference_name() -> Optional[str]:
     return resolve_reference_name(choice)
 
 
-def prompt_reference_smiles(reference_name: str) -> Optional[str]:
+def prompt_reference_smiles(reference_name: str) -> str | None:
     """Ask the CLI user for a SMILES string for a custom reference."""
     print(f"[INFO] Using custom reference: {reference_name}")
     try:

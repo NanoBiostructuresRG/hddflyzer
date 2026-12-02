@@ -2,15 +2,32 @@
 
 """Unit tests for hddflyzer.chem.pruning."""
 
+import numpy as np
 import pandas as pd
+import pytest
 
 from hddflyzer.chem.pruning import (
-    build_redundant_pairs,
+    CorrelationArtifactValidationError,
+    _validate_complete_correlation_artifact,
     build_redundancy_graph,
+    build_redundant_pairs,
     choose_representative,
     find_connected_components,
     prune_from_correlation_stats,
 )
+from hddflyzer.chem.stats import calculate_correlations
+
+
+def _complete_artifact():
+    frame = pd.DataFrame({
+        "A": [1.0, 2.0, 3.0, 5.0, 8.0],
+        "B": [2.0, 1.0, 4.0, 3.0, 7.0],
+        "C": [8.0, 5.0, 3.0, 2.0, 1.0],
+    })
+    _, _, stats, meta = calculate_correlations(
+        frame, ["A", "B", "C"], {},
+    )
+    return stats, {"meta": meta}
 
 
 class TestBuildRedundantPairs:
@@ -119,3 +136,43 @@ class TestPruneFromCorrelationStats:
         assert summary["n_removed"] == 2
         assert summary["n_redundant_pairs"] == 3
         assert summary["n_redundancy_groups"] == 1
+
+
+class TestCorrelationArtifactValidation:
+    def test_complete_artifact_is_accepted(self):
+        stats, document = _complete_artifact()
+
+        _validate_complete_correlation_artifact(stats, document)
+
+    def test_missing_eligible_pair_is_rejected(self):
+        stats, document = _complete_artifact()
+
+        with pytest.raises(
+            CorrelationArtifactValidationError,
+            match="incomplete",
+        ):
+            _validate_complete_correlation_artifact(stats.iloc[:-1], document)
+
+    def test_failed_pair_metadata_is_rejected(self):
+        stats, document = _complete_artifact()
+        document["meta"]["pairs_failed"] = 1
+        document["meta"]["pair_table_complete"] = False
+        document["meta"]["failed_pairs"] = [{
+            "var_a": "A", "var_b": "B", "error": "injected",
+        }]
+
+        with pytest.raises(
+            CorrelationArtifactValidationError,
+            match="incomplete",
+        ):
+            _validate_complete_correlation_artifact(stats, document)
+
+    def test_nonfinite_correlation_is_rejected(self):
+        stats, document = _complete_artifact()
+        stats.loc[0, "pearson_r"] = np.inf
+
+        with pytest.raises(
+            CorrelationArtifactValidationError,
+            match="non-finite",
+        ):
+            _validate_complete_correlation_artifact(stats, document)

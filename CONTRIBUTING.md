@@ -32,7 +32,7 @@ appropriate documentation and changelog updates.
 ```bash
 git clone https://github.com/NanoBiostructuresRG/hddflyzer.git
 cd hddflyzer
-conda env create -f environment.yml
+conda create -n hddflyzer_env python=3.11
 conda activate hddflyzer_env
 pip install -e ".[dev]"
 ```

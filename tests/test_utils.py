@@ -6,6 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from hddflyzer.utils.columns import (
+    find_id_column,
+    find_smiles_column,
+)
 from hddflyzer.utils.descriptors import (
     ALL_BASE,
     CONSTITUTIONAL,
@@ -18,12 +22,7 @@ from hddflyzer.utils.descriptors import (
     get_zero_variance_descriptors,
     strength_label,
 )
-from hddflyzer.utils.columns import (
-    find_id_column,
-    find_smiles_column,
-)
 from hddflyzer.utils.naming import sanitize_tag, validate_tag
-
 
 # ============================================================
 # columns.py / naming.py
@@ -171,3 +170,13 @@ class TestDescriptorLists:
     def test_all_base_count(self):
         expected = 17 + 25 + 10 + 5 + 6
         assert len(ALL_BASE) == expected
+
+
+def test_r14_unclassified_reported_even_if_constant():
+    cats = categorize_descriptors(
+        ["SMILES", "identifier", "MW", "ExactMolWt"], zero_vars=["ExactMolWt"]
+    )
+    assert cats["all_included"] == ["MW"]
+    assert cats["unclassified"] == ["ExactMolWt"]
+    with pytest.raises(ValueError, match="unclassified descriptors: ExactMolWt"):
+        categorize_descriptors(["MW", "ExactMolWt"], ["ExactMolWt"], require_complete=True)

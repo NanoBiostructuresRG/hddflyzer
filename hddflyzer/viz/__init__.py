@@ -16,7 +16,6 @@ npclassifier_plots : NPClassifier pie charts and hierarchical bar
 
 from importlib import import_module
 
-
 _LAZY_EXPORTS = {
     "VizInputs": ("hddflyzer.viz.inputs", "VizInputs"),
     "resolve_viz_inputs": ("hddflyzer.viz.inputs", "resolve_viz_inputs"),

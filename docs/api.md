@@ -13,6 +13,7 @@ not listed here.
 
 | Layer | Purpose |
 |---|---|
+| Descriptors | Inspect catalogs/profiles and calculate structured in-memory scalar results. |
 | Pipeline | Execute the workflow and inspect execution summaries. |
 | Results | Reconstruct completed runs and select generated artifacts. |
 | Science | Wrap loaded artifacts as descriptor, similarity, or projection spaces. |
@@ -23,17 +24,35 @@ not listed here.
 The workflow engine can be called from Python at three levels of control:
 
 ```python
+from hddflyzer.chem.descriptors import ProfileStatus, make_custom_profile
 from hddflyzer.pipeline import execute_workflow, run_workflow, run_pipeline
 
+profile = make_custom_profile(
+    ["MW", "RingCount"],
+    identifier="api-example",
+    version="1",
+    status=ProfileStatus.EXECUTABLE,
+)
+
 # High-level: returns WorkflowExecution
-execution = execute_workflow("aocd")
+execution = execute_workflow(
+    "aocd", stage_names=["chem.features"], profile=profile
+)
 
 # Mid-level: returns reconstructed WorkflowRun
-run = run_workflow("aocd")
+run = run_workflow("aocd", stage_names=["chem.features"], profile=profile)
 
 # Low-level: returns list[StageResult]
-results = run_pipeline("aocd")
+results = run_pipeline("aocd", stage_names=["chem.features"], profile=profile)
 ```
+
+The same explicit configuration can be supplied with `profile_file=...`
+instead of `profile=...`. The file is parsed and hashed from the same bytes;
+its digest is retained through pipeline execution. Explicit plans preserve
+order, reject duplicates and known dependency inversions or column
+incompatibilities, and never insert omitted stages. The historical full
+sequence is not a universal strict plan. See [Usage](usage.md#running-the-workflow)
+for consumer prerequisites.
 
 ## Reconstruct Completed Runs
 
@@ -50,7 +69,8 @@ run.outputs(category="dimred")
 ```
 
 The reconstructed run exposes the workflow contract, current outputs, output
-categories, artifact metadata, and semantic artifact selectors.
+categories, artifact metadata, and semantic artifact selectors. A manifest
+is an inventory, not proof that every listed artifact is current or valid.
 
 ## Select and Load Artifacts
 
@@ -75,6 +95,15 @@ loaded.metadata
 
 Use `required="path/fragment.csv"` when a kind/category query needs
 disambiguation.
+
+Canonical intrinsic descriptor-table loading validates the current attempt,
+metadata, serialized engine result, and matrix cell correspondence. Diagnostic
+and failed evidence is not an ordinary descriptor table. Explicit pickle
+loading requires trusted files and `allow_pickle=True`. Generic file reads
+and explicit legacy access are not equivalent to verified intrinsic loading.
+BASE/HDDF statistics, pruning and pruning-mode projections have additional
+parent-product provenance checks. Loaded objects are snapshots; these
+checks do not certify all derived products or detect external source edits.
 
 Supported artifact kinds include:
 
@@ -170,10 +199,255 @@ plot_hddf_scatters(inputs)
 ```
 
 `plot_hddf_scatters()` also accepts a loaded descriptor-table artifact directly.
+It requires a compatible HDDF table, not the two-column example above.
+Canonical descriptor inputs are revalidated at this visualization boundary.
+
+---
+
+## Descriptor Architecture
+
+The descriptor subsystem separates provider discovery, immutable descriptor
+definitions with orthogonal scientific facets, the ordered catalog, explicit
+versioned configurations, deterministic resolution, and the reusable
+calculation engine. `DescriptorCatalog.register()` accepts new scalar
+`DescriptorDefinition` instances without requiring changes to the engine loop.
+Stable IDs and aliases are resolved centrally, and duplicate identities,
+ambiguous aliases, and output-name collisions are rejected.
+
+`build_full_catalog_reconciliation()` discovers the installed RDKit registry,
+preserves historical identities, and returns its inventory, mappings, and
+catalog. Discovery, registration, availability, implementation evidence, and
+scientific approval remain independent states. A callable being present is
+not evidence that its values are scientifically validated.
+`inspect_catalog()` marks archived locators for the unsupported historical
+topological calls, derived formulas and HDDF candidates with
+`historical_implementation_reference: true`. These are references to former
+implementations, not callable targets in the current engine. Their original
+strings are retained for comparison with historical fingerprints.
+
+Profiles are ordered selections of catalog references and fixed parameter
+overrides. `resolve_profile()` preserves that order and returns a reproducible
+configuration fingerprint. The complete RDKit proposal also carries provider,
+inventory, and catalog provenance; an incompatible catalog is rejected.
+Parameter containers are snapshotted as finite JSON data and materialized
+afresh for each call so one descriptor cannot mutate another descriptor's
+configuration.
+
+The six `ProfileType` members are retained compatibility labels, not an
+exhaustive taxonomy. `DescriptorFacets` records molecular-information needs,
+result semantics/units, methodological tags, typed conditional dependencies,
+and scalar/group output structure. `DESCRIPTOR_GROUPS` describes the five VSA
+vectors and BCUT2D as ordered groups of existing scalar identities; resolution
+does not expand a group. New custom configurations, including diagnostic
+selections, that select only part of a group require an explanatory
+`selection_rationale`. Historical partial proposals retain their warnings.
+Reserved molecular identity and metadata column names are not descriptor
+outputs. Facet validation checks concordance with the documented
+characterization, not scientific validity.
+
+## Descriptor Calculation Contracts
+
+`DescriptorEngine` resolves a profile once per batch and returns structured
+`MoleculeResult` or `BatchResult` objects. Standalone molecule results retain
+the complete `ExecutionContext`; batch molecules reference the same context by
+hash while the batch serializes it once. Input order, molecule identifiers,
+descriptor order, stable output identities, execution policy, catalog and
+profile fingerprints, provider versions, declared parameters, and profile
+provenance are retained.
+
+The execution policies are explicit:
+
+- `strict` requires an executable profile of supported 1D/2D definitions;
+- `diagnostic` permits only the narrowly defined technical candidate path and
+  does not change catalog or profile status. A selectable diagnostic profile
+  need not have all members technically calculable.
+
+Each `DescriptorResult` has one status:
+
+| Status | Result semantics |
+|---|---|
+| `calculated` | A finite real scalar, including a legitimate zero. |
+| `not_applicable` | A declared molecular or coordinate requirement is unmet. |
+| `unavailable` | The implementation or execution policy does not permit invocation. |
+| `calculation_error` | Invocation failed or returned an unsupported scalar type. |
+| `non_finite` | Invocation returned NaN or infinity; `value` remains `None`. |
+| `invalid_molecule` | Parsing, sanitization, type, or atom-count validation failed. |
+
+Non-calculated states always serialize with `value=None`; the engine never
+imputes zeros or emits JSON NaN. Per-cell invocation evidence distinguishes
+requested policy from whether a callable was actually attempted. Provider
+parameter evidence records inspectability, observed defaults, opaque and
+non-finite defaults, variadic or extra required parameters, and unresolved
+overrides. This evidence is descriptive: observed defaults are not injected.
+
+`BatchResult.canonical_json()` emits sorted strict JSON and
+`canonical_sha256` fingerprints those bytes. These hashes establish declared
+configuration and serialized-result identity, not callable bytecode,
+cross-platform numerical identity, or scientific validity. The workflow
+sidecar `source_control` records the local Git HEAD and observed dirty state
+only when the adapter belongs to a source checkout at the expected root and
+is tracked by Git. This is checkout provenance, not a hash or attestation of
+the executing code. Installed distributions, untracked adapter files, missing
+Git and failed Git queries report both fields as null; a surrounding unrelated
+repository is not used. The input
+identity is that of the registry-derived engine inputs, not necessarily the
+original CSV. Audit the source/registry correspondence before scientific
+use; the inherited preparation step may change identifier tokens or remove
+rows. Practical profile and policy examples are in
+[Usage](usage.md#explicit-molecular-descriptor-representations).
+
+### Descriptor diagnostic evidence
+
+`analyze_descriptor_diagnostics(engine, molecules, profile)` is the public
+in-memory causal-diagnostic entry point. It resolves the explicit profile and
+runs one shared `DescriptorEngine` diagnostic batch; the engine result schema
+remains 1.2. Registered collectors reuse that batch and may add shared probes,
+but they do not create another calculation engine or silently select a profile.
+The returned `DescriptorDiagnosticReport` uses report schema 1.0 and ruleset
+version 1.0.
+
+The report retains the engine result, cell-linked evidence, charge and BCUT
+shared probes, registered-rule metadata, environment, profile and catalog
+provenance, coverage, findings, and hashes. `to_dict()` returns a fresh
+strict-JSON-compatible document. `canonical_json()` produces compact,
+key-sorted UTF-8 JSON with non-ASCII text preserved and rejects `NaN` and
+infinities. `canonical_content_sha256` hashes that canonical content excluding
+only the report's own hash field. These serialization methods perform no
+descriptor calculations and write no files.
+
+Each registered rule evaluation has one of five evidence statuses:
+`not_evaluated`, `not_triggered`, `suspected`, `confirmed`, or `unresolved`.
+`not_evaluated` means a registered rule could not be applied to that cell under
+its prerequisites; it is not the same as an uncovered cell, for which no rule
+evaluation exists. `not_triggered` records that an evaluated rule did not
+observe its defined anomaly and does not establish scientific approval.
+Neither a `calculated` result nor zero findings (including empty input) establishes
+scientific approval or absence of anomalies. Inspect coverage for uncovered cells
+and registered evaluations recorded as `not_evaluated`.
+
+Rule `D06-CHG-01` replays the four RDKit partial-charge extrema from one ordered
+atom-charge probe and compares the selected extrema with the existing scalar
+cells, including potentially compromised finite results. Rule `D06-BCUT-01`
+covers the eight existing BCUT2D scalar members. A shared ordinary vector probe
+is attempted only for a molecule with an accredited, invoked `non_finite`
+BCUT2D cell, after checking parser metadata. Accredited invoked finite cells
+are `not_triggered` without triggering a probe; failed prerequisites or other
+ineligible statuses are `not_evaluated`. The strict Gasteiger contrast
+(`nIter=12`, `throwOnParamFailure=True`) is attempted only when the vector
+raises a recognized missing-parameter `ValueError`. Confirmation requires
+matching exception type, message, and element in both calls; otherwise the
+triggered evaluation is `unresolved` as appropriate.
+The rules are accredited only to their recorded RDKit 2026.03.2 source
+bindings; expected source hashes are provenance references, not proof of
+binary identity. The evidence does not create a universal salt or metal policy,
+does not confer scientific approval, does not apply a global plus-or-minus 500
+filter, and does not define another descriptor profile.
 
 ---
 
 ## Reference
+
+### Descriptor catalog and profiles
+
+::: hddflyzer.chem.descriptors.DescriptorCatalog
+
+---
+
+::: hddflyzer.chem.descriptors.DescriptorDefinition
+
+---
+
+::: hddflyzer.chem.descriptors.DescriptorFacets
+
+---
+
+::: hddflyzer.chem.descriptors.DescriptorGroup
+
+---
+
+::: hddflyzer.chem.descriptors.inspect_catalog
+
+---
+
+::: hddflyzer.chem.descriptors.inspect_profiles
+
+---
+
+::: hddflyzer.chem.descriptors.DescriptorRequest
+
+---
+
+::: hddflyzer.chem.descriptors.ProfileDefinition
+
+---
+
+::: hddflyzer.chem.descriptors.ResolvedProfile
+
+---
+
+::: hddflyzer.chem.descriptors.resolve_profile
+
+---
+
+### Descriptor engine
+
+The intrinsic CLI and file workflow now adapt registry rows to this same engine;
+there is no legacy intrinsic calculation loop. `feature_engineering.run()` and
+`calculate_molecular_descriptors()` require an explicit profile. The latter
+retains its ordered `dict`/`None` convenience projection, with `None` for any
+non-calculated cell or invalid molecule, while the structured engine result
+remains authoritative. Reference-dependent feature functions keep their
+separate molecule-pair semantics and signatures.
+
+::: hddflyzer.chem.descriptors.ExecutionMode
+
+---
+
+::: hddflyzer.chem.descriptors.DescriptorResultStatus
+
+---
+
+::: hddflyzer.chem.descriptors.DescriptorEngine
+
+---
+
+::: hddflyzer.chem.descriptors.MoleculeInput
+
+---
+
+::: hddflyzer.chem.descriptors.ExecutionContext
+
+---
+
+::: hddflyzer.chem.descriptors.DescriptorResult
+
+---
+
+::: hddflyzer.chem.descriptors.MoleculeResult
+
+---
+
+::: hddflyzer.chem.descriptors.BatchResult
+
+---
+
+::: hddflyzer.chem.descriptors.calculate_molecule
+
+---
+
+::: hddflyzer.chem.descriptors.calculate_batch
+
+---
+
+### Descriptor diagnostic evidence
+
+::: hddflyzer.chem.descriptors.DescriptorDiagnosticReport
+
+---
+
+::: hddflyzer.chem.descriptors.analyze_descriptor_diagnostics
+
+---
 
 ### Pipeline
 

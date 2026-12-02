@@ -26,9 +26,9 @@ from .spaces import (
 )
 
 __all__ = [
-    "DescriptorSpace",
     "DescriptorGroupComparisonResult",
     "DescriptorProjectionCorrelationResult",
+    "DescriptorSpace",
     "NeighborhoodPreservationResult",
     "ProjectionSpace",
     "SimilaritySpace",
@@ -36,8 +36,8 @@ __all__ = [
     "align_spaces",
     "compare_descriptor_groups",
     "descriptor_projection_correlations",
-    "projection_neighborhood_preservation",
     "has_aligned_molecule_ids",
+    "projection_neighborhood_preservation",
     "shared_molecule_ids",
     "similarity_projection_correlation",
     "similarity_projection_neighbor_overlap",

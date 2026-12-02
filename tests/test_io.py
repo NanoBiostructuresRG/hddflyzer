@@ -46,7 +46,7 @@ def test_load_features_table_uses_dataset_first_path(results_root):
     path = out_dir / "features.csv"
     pd.DataFrame({"identifier": ["A1"], "MW": [100.0]}).to_csv(path, index=False)
 
-    df, loaded_path = load_features_table("aocd")
+    df, loaded_path = load_features_table("aocd", allow_legacy=True)
 
     assert loaded_path == str(path)
     assert df["identifier"].tolist() == ["A1"]
@@ -77,7 +77,7 @@ def test_resolve_features_csv_returns_sorted_first_match(results_root):
     b.write_text("identifier,MW\nB,2\n", encoding="utf-8")
     a.write_text("identifier,MW\nA,1\n", encoding="utf-8")
 
-    assert resolve_features_csv("aocd") == str(a)
+    assert resolve_features_csv("aocd", allow_legacy=True) == str(a)
 
 
 def test_load_selected_features_skips_total_header(results_root):
@@ -88,7 +88,7 @@ def test_load_selected_features_skips_total_header(results_root):
         encoding="utf-8",
     )
 
-    assert load_selected_features("aocd", excluded=["TPSA"]) == ["MW"]
+    assert load_selected_features("aocd", excluded=["TPSA"], allow_legacy=True) == ["MW"]
 
 
 def test_load_tanimoto_reads_matrix_and_ids(results_root):

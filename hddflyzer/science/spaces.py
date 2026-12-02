@@ -16,20 +16,9 @@ from hddflyzer.results import (
     LoadedArtifact,
     ResultArtifact,
 )
+from hddflyzer.utils.columns import MOLECULAR_METADATA_COLUMNS
 
-
-IDENTITY_COLUMNS = {
-    "identifier",
-    "id",
-    "compound_id",
-    "molecule_id",
-    "smiles",
-    "canonical_smiles",
-    "valid_smiles",
-    "mol_parse_status",
-    "source_file",
-    "source_row",
-}
+IDENTITY_COLUMNS = MOLECULAR_METADATA_COLUMNS
 
 MOLECULE_ID_COLUMNS = (
     "identifier",
@@ -154,7 +143,7 @@ def to_descriptor_space(loaded: LoadedArtifact) -> DescriptorSpace:
     """
     _require_kind(loaded, KIND_DESCRIPTOR_TABLE, "DescriptorSpace")
     if not isinstance(loaded.data, pd.DataFrame):
-        raise ValueError("DescriptorSpace requires pandas DataFrame data.")
+        raise ValueError("DescriptorSpace requires pandas DataFrame data.")  # noqa: TRY004
 
     feature_names = tuple(
         str(column)
@@ -195,7 +184,7 @@ def to_similarity_space(loaded: LoadedArtifact) -> SimilaritySpace:
     """
     _require_kind(loaded, KIND_TANIMOTO_MATRIX, "SimilaritySpace")
     if not isinstance(loaded.data, np.ndarray):
-        raise ValueError("SimilaritySpace requires numpy ndarray data.")
+        raise ValueError("SimilaritySpace requires numpy ndarray data.")  # noqa: TRY004
 
     ids = tuple(str(identifier) for identifier in loaded.metadata.get("ids", []))
     if len(ids) != loaded.data.shape[0]:
@@ -237,7 +226,7 @@ def to_projection_space(loaded: LoadedArtifact) -> ProjectionSpace:
     """
     _require_kind(loaded, KIND_PROJECTION_COORDINATES, "ProjectionSpace")
     if not isinstance(loaded.data, pd.DataFrame):
-        raise ValueError("ProjectionSpace requires pandas DataFrame data.")
+        raise ValueError("ProjectionSpace requires pandas DataFrame data.")  # noqa: TRY004
 
     coordinate_columns = tuple(
         str(column)
@@ -407,7 +396,7 @@ def _align_table(
 def _require_supported_space(space) -> None:
     """Raise for unsupported space-like objects."""
     if not isinstance(space, (DescriptorSpace, ProjectionSpace, SimilaritySpace)):
-        raise ValueError(f"Unsupported scientific space type: {type(space).__name__}")
+        raise ValueError(f"Unsupported scientific space type: {type(space).__name__}")  # noqa: TRY004
 
 
 def _require_kind(

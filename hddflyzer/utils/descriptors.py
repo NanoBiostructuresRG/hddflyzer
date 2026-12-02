@@ -9,17 +9,16 @@ get_tsne_withfeatures.py, get_umap_withfeatures.py,
 and get_umap_pruning.py.
 """
 
+
 import numpy as np
 import pandas as pd
-from typing import Dict, List, Tuple
-
 
 # ============================================================
 # DESCRIPTOR DEFINITIONS
 # ============================================================
 
 #: Canonical list of constitutional descriptors (17)
-CONSTITUTIONAL: List[str] = [
+CONSTITUTIONAL: list[str] = [
     "MW", "MolLogP", "NumHDonors", "NumRotatableBonds", "FractionCSP3",
     "RingCount", "HeavyAtomCount", "HeavyAtomMolWt", "NHOHCount", "NOCount",
     "NumHAcceptors", "NumHeteroatoms", "NumValenceElectrons", "HallKierAlpha",
@@ -27,7 +26,7 @@ CONSTITUTIONAL: List[str] = [
 ]
 
 #: Canonical list of topological descriptors (25)
-TOPOLOGICAL: List[str] = [
+TOPOLOGICAL: list[str] = [
     "BalabanJ", "BertzCT",
     "Chi0", "Chi1", "Chi2", "Chi3", "Chi4",
     "Chi0v", "Chi1v", "Chi2v", "Chi3v", "Chi4v",
@@ -38,7 +37,7 @@ TOPOLOGICAL: List[str] = [
 ]
 
 #: Canonical list of electronic descriptors (10)
-ELECTRONIC: List[str] = [
+ELECTRONIC: list[str] = [
     "MaxPartialCharge", "MinPartialCharge",
     "MaxAbsPartialCharge", "MinAbsPartialCharge",
     "PEOE_VSA1", "PEOE_VSA2",
@@ -47,36 +46,36 @@ ELECTRONIC: List[str] = [
 ]
 
 #: Canonical list of geometrical descriptors (5)
-GEOMETRICAL: List[str] = [
+GEOMETRICAL: list[str] = [
     "PMI1", "PMI2", "PMI3", "NPR1", "NPR2",
 ]
 
 #: Canonical list of hybrid base descriptors (6)
-HYBRID_BASE: List[str] = [
+HYBRID_BASE: list[str] = [
     "MolLogP_MW_Ratio", "HDonor_Acceptor_Ratio", "RotatableBonds_Fraction",
     "PolarSurfaceArea_Fraction", "PolarAtom_Fraction", "MolDensity_Index",
 ]
 
 #: Canonical list of HDDF descriptors (5)
-HDDF: List[str] = [
+HDDF: list[str] = [
     "QED", "LeadLikeness_Score", "Pharma_Complexity",
     "Synthetic_Accessibility", "Desirability_Profile",
 ]
 
 #: All base descriptors (constitutional + topological + electronic +
 #: geometrical + hybrid) — excludes HDDF
-ALL_BASE: List[str] = (
+ALL_BASE: list[str] = (
     CONSTITUTIONAL + TOPOLOGICAL + ELECTRONIC + GEOMETRICAL + HYBRID_BASE
 )
 
 #: Fingerprint similarity descriptors (7)
-FINGERPRINTS: List[str] = [
+FINGERPRINTS: list[str] = [
     "morgan_tanimoto", "featmorgan_tanimoto", "atompair_tanimoto",
     "rdk_tanimoto", "torsion_tanimoto", "layered_tanimoto", "maccs_tanimoto",
 ]
 
 #: MCS descriptors (3)
-MCS: List[str] = [
+MCS: list[str] = [
     "mcs_size", "mcs_tanimoto", "mcs_overlap",
 ]
 
@@ -86,11 +85,19 @@ MCS: List[str] = [
 # ============================================================
 
 def categorize_descriptors(
-    df_columns: List[str],
-    zero_vars: List[str] = None,
-) -> Dict[str, List[str]]:
+    df_columns: list[str],
+    zero_vars: list[str] | None = None,
+    *,
+    require_complete: bool = False,
+    identity_columns: tuple[str, ...] = ("SMILES", "identifier", "row_id", "ID", "id"),
+) -> dict[str, list[str]]:
     """
-    Categorize descriptors present in a DataFrame's columns.
+    Categorize columns using historical BASE/HDDF compatibility labels.
+
+    These labels do not define the expanded descriptor catalog. Unclassified
+    columns are reported before zero-variance filtering; consumers requiring
+    complete coverage must set require_complete=True. Identity columns are
+    excluded from this check, not assigned to descriptor categories.
 
     Filters each canonical category to only include columns that:
       - Are present in df_columns
@@ -108,12 +115,21 @@ def categorize_descriptors(
     dict with keys:
         'constitutional', 'topological', 'electronic', 'geometrical',
         'hybrid_base', 'hddf', 'all_base', 'all_included',
-        'excluded_zero_variance'
+        'excluded_zero_variance', 'unclassified'
     """
     z = set(zero_vars or [])
     cols = set(df_columns)
+    unclassified = list(dict.fromkeys(
+        c for c in df_columns if c not in ALL_BASE and c not in HDDF
+        and c not in identity_columns
+    ))
+    if require_complete and unclassified:
+        raise ValueError(
+            "Representation is incompatible with historical BASE/HDDF spaces; "
+            "unclassified descriptors: " + ", ".join(unclassified)
+        )
 
-    def _filter(lst: List[str]) -> List[str]:
+    def _filter(lst: list[str]) -> list[str]:
         return [c for c in lst if c in cols and c not in z]
 
     constitutional = _filter(CONSTITUTIONAL)
@@ -136,6 +152,7 @@ def categorize_descriptors(
         "all_base":              all_base,
         "all_included":          all_included,
         "excluded_zero_variance": list(z),
+        "unclassified": unclassified,
     }
 
 
@@ -146,8 +163,8 @@ def categorize_descriptors(
 def get_zero_variance_descriptors(
     df: pd.DataFrame,
     eps: float = 1e-10,
-    exclude_columns: List[str] = None,
-) -> List[str]:
+    exclude_columns: list[str] | None = None,
+) -> list[str]:
     """
     Detect descriptors with zero or near-zero variance.
 

@@ -14,7 +14,6 @@ Usage
 import json
 import os
 import sys
-from typing import Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
@@ -22,9 +21,6 @@ from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
 from hddflyzer.config import get_path
-from hddflyzer.io import update_manifest
-from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.utils.descriptors import get_zero_variance_descriptors
 from hddflyzer.dimred.pca_utils import (
     coerce_numeric,
     intersect_columns,
@@ -32,9 +28,15 @@ from hddflyzer.dimred.pca_utils import (
     normalize_column_list,
     normalize_columns,
 )
+from hddflyzer.io import update_manifest
+from hddflyzer.utils.descriptors import (
+    categorize_descriptors,
+    get_zero_variance_descriptors,
+)
+from hddflyzer.utils.naming import sanitize_tag
 
 
-def _load_meta(tag: str) -> Dict:
+def _load_meta(tag: str) -> dict:
     path = get_path("pca", tag, "pca_metadata.json")
     if not os.path.isfile(path):
         raise FileNotFoundError(
@@ -50,9 +52,9 @@ def run_joint_pca(
     df_b: pd.DataFrame,
     tag_a: str,
     tag_b: str,
-    cols_space: List[str],
+    cols_space: list[str],
     n_components: int = 2,
-) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Dict]:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
     """
     Train a single PCA on A + B using the given columns.
 
@@ -62,9 +64,13 @@ def run_joint_pca(
     df_b = normalize_columns(df_b)
     cols_space = normalize_column_list(cols_space)
 
-    cols_a = [c for c in cols_space if c in df_a.columns]
-    cols_b = [c for c in cols_space if c in df_b.columns]
-    common = intersect_columns(cols_a, cols_b)
+    if len(set(cols_space)) != len(cols_space):
+        raise ValueError("Duplicate requested joint PCA columns")
+    missing = set(cols_space) - (set(df_a.columns) & set(df_b.columns))
+    if missing:
+        raise ValueError("Requested joint PCA columns absent from one or both matrices: "
+                         + ", ".join(sorted(missing)))
+    common = sorted(cols_space)
 
     if len(common) < 2:
         raise ValueError(
@@ -110,8 +116,8 @@ def run_joint_pca(
     meta = {
         "tags": {"A": tag_a, "B": tag_b},
         "n_samples": {
-            "A": int(len(data_a)),
-            "B": int(len(data_b)),
+            "A": len(data_a),
+            "B": len(data_b),
             "total": int(len(data_a) + len(data_b)),
         },
         "used_columns": used_cols,
@@ -130,8 +136,8 @@ def save_joint_outputs(
     coords_joint: pd.DataFrame,
     coords_a: pd.DataFrame,
     coords_b: pd.DataFrame,
-    meta: Dict,
-) -> List[str]:
+    meta: dict,
+) -> list[str]:
     """Save joint PCA outputs and return generated file paths."""
     os.makedirs(out_dir, exist_ok=True)
     joint_path = os.path.join(out_dir, f"joint_pca_coordinates_{pair_tag}.csv")
@@ -147,6 +153,24 @@ def save_joint_outputs(
 
     print(f"  Saved to: {out_dir}/")
     return [joint_path, a_path, b_path, meta_path]
+
+
+def _validated_pca_selection(df: pd.DataFrame, meta: dict, tag: str) -> tuple[list[str], list[str]]:
+    """Check the historical selection against the current matrix schema.
+
+    This checks compatibility, not provenance of previously fitted PCA scores.
+    """
+    numeric = coerce_numeric(df)
+    zero_vars = get_zero_variance_descriptors(
+        numeric, exclude_columns=["SMILES", "identifier", "row_id"],
+    )
+    categories = categorize_descriptors(df.columns.tolist(), zero_vars, require_complete=True)
+    base = categories["all_base"]
+    hddf = categories["hddf"]
+    if (not isinstance(meta, dict) or meta.get("tag") != tag
+            or meta.get("base_valid") != base or meta.get("hddf_cols") != hddf):
+        raise ValueError(f"PCA metadata selection is incompatible with matrix {tag}; rerun PCA")
+    return base, hddf
 
 
 def run(tag_a: str, tag_b: str) -> bool:
@@ -166,14 +190,14 @@ def run(tag_a: str, tag_b: str) -> bool:
         df_b = load_pca_features(tag_b)
         meta_a = _load_meta(tag_a)
         meta_b = _load_meta(tag_b)
-    except FileNotFoundError as e:
+        base_a, hddf_a = _validated_pca_selection(df_a, meta_a, tag_a)
+        base_b, hddf_b = _validated_pca_selection(df_b, meta_b, tag_b)
+        for space, cols_a, cols_b in [("BASE", base_a, base_b), ("HDDF", hddf_a, hddf_b)]:
+            if len(intersect_columns(cols_a, cols_b)) < 2:
+                raise ValueError(f"Fewer than 2 common columns in {space} space")
+    except (FileNotFoundError, ValueError) as e:
         print(f"[ERROR] {e}")
         return False
-
-    base_a = normalize_column_list(meta_a.get("base_valid", []))
-    base_b = normalize_column_list(meta_b.get("base_valid", []))
-    hddf_a = normalize_column_list(meta_a.get("hddf_cols", []))
-    hddf_b = normalize_column_list(meta_b.get("hddf_cols", []))
 
     success = True
     generated_files = []
@@ -190,7 +214,7 @@ def run(tag_a: str, tag_b: str) -> bool:
                 df_a, df_b, tag_a, tag_b, cols_space)
             generated_files.extend(save_joint_outputs(
                 out_dir, pair_tag, coords_joint, coords_a, coords_b, meta))
-        except (ValueError, Exception) as e:
+        except (ValueError, Exception) as e:  # noqa: BLE001
             print(f"[ERROR] {space} PCA failed: {e}")
             success = False
 

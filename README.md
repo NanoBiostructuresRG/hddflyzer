@@ -1,9 +1,10 @@
 # HDDFlyzer: High-Dimensional Descriptor-based Feature Space Analyzer
 
 [![License: LGPL v3](https://img.shields.io/badge/License-LGPL_v3-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.1.5-blue.svg)](https://pypi.org/project/hddflyzer/)
+[![Version](https://img.shields.io/badge/version-v0.1.6-blue.svg)](https://pypi.org/project/hddflyzer/)
 [![PyPI](https://img.shields.io/pypi/v/hddflyzer.svg)](https://pypi.org/project/hddflyzer/)
 [![Python](https://img.shields.io/pypi/pyversions/hddflyzer.svg)](https://pypi.org/project/hddflyzer/)
+[![CI](https://github.com/NanoBiostructuresRG/hddflyzer/actions/workflows/ci.yml/badge.svg)](https://github.com/NanoBiostructuresRG/hddflyzer/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-teal.svg)](https://nanobiostructuresrg.github.io/hddflyzer/)
 
 ---
@@ -31,7 +32,9 @@ and a dataset-first results folder. A typical workflow starts from a CSV of
 compounds, creates a canonical registry, annotates molecules, computes Tanimoto
 similarity and molecular descriptor tables, performs feature curation and
 correlation-based pruning, projects molecular spaces with PCA, t-SNE, or UMAP,
-and writes figures plus metadata-rich outputs.
+and writes figures plus metadata-rich outputs when the selected representation
+and data satisfy the relevant consumer requirements. The stages are not a
+universal executable sequence.
 
 The design goal is practical reproducibility: every major operation writes
 stable files under `results/<tag>/`, and each step keeps enough metadata to
@@ -82,6 +85,8 @@ molecule CSV
   -> reconstructed result views from Python
 ```
 
+This diagram shows possible dependencies, not a universally executable plan.
+
 All outputs for a collection are stored under one dataset-specific directory,
 for example:
 
@@ -95,14 +100,14 @@ results/aocd/
 
 Python 3.11 or newer is recommended. RDKit is best installed from conda-forge.
 
-After `v0.1.5` is merged, tagged, and published through the manual PyPI
-workflow, HDDFlyzer can be installed from PyPI:
+To install the published package (which may differ from this development
+branch):
 
 ```bash
 pip install hddflyzer
 ```
 
-For local development from a source checkout:
+For the development version described here, use a source checkout:
 
 ```bash
 conda create -n hddflyzer_env python=3.11
@@ -135,6 +140,12 @@ Then prepare the registry with:
 hddflyzer data prepare aocd
 ```
 
+Before scientific use, audit the original CSV against the generated registry.
+The inherited preparation step can infer identifier types (e.g. `001` or `NA`)
+and remove duplicate identifiers. Descriptor calculation preserves the
+registry tokens it receives, not identifiers or rows already lost upstream.
+Do not use an unaudited registry as a scientific population.
+
 The default input directory is separate from `hddflyzer/data/`, which contains
 package code. To use another input directory, set `HDDFLYZER_DATA_DIR`.
 
@@ -155,29 +166,31 @@ HDDFLYZER_DATA_DIR=/path/to/csvs hddflyzer data prepare aocd
 
 ## Quickstart
 
-Prepare a molecule registry:
+Prepare a molecule registry and audit its identity against the input CSV:
 
 ```bash
 hddflyzer data prepare aocd
 ```
 
-Run the standard workflow:
+Run an explicitly configured intrinsic feature stage (see the Usage guide for
+the custom-profile JSON schema):
 
 ```bash
-hddflyzer pipeline run aocd
+hddflyzer pipeline run aocd --stages chem.features --profile-file profile.json
 ```
 
-Run a lighter workflow that stops before t-SNE and UMAP:
+Inspect the live descriptor catalog and concrete configurations:
 
 ```bash
-hddflyzer pipeline run aocd --skip-dimred
+hddflyzer chem descriptors catalog
+hddflyzer chem descriptors profiles
 ```
 
-Execute only selected stages:
-
-```bash
-hddflyzer pipeline run aocd --stages chem.features,chem.pruning
-```
+For a small executable profile such as `MW` and `RingCount`, use the
+feature-only plan above. The profile file must be supplied by the investigator;
+see the [JSON example](docs/usage.md#custom-configuration-file). Explicit stage
+plans preserve order, reject duplicates and known incompatible requirements,
+and do not insert omitted prerequisites.
 
 Load the completed run from Python:
 
@@ -199,22 +212,42 @@ Use the unified CLI:
 hddflyzer <module> <subcommand> [args]
 ```
 
-Recommended real-data sequence:
+A minimal intrinsic descriptor workflow (audit the registry after preparation):
 
 ```bash
 hddflyzer data prepare aocd
+hddflyzer chem features aocd --profile-file profile.json
+```
+
+Similarity, annotation, sampling, and reference features are separate
+operations with their own prerequisites. For example:
+
+```bash
 hddflyzer annotate npc aocd
 hddflyzer chem tanimoto aocd
 hddflyzer chem sample aocd
-hddflyzer chem features aocd
-hddflyzer chem curate-features aocd
-hddflyzer chem reference-features aocd --reference
+```
+
+Historical BASE statistics require 56 configured columns, including
+unsupported and deferred 3D descriptors. No current strict profile can
+satisfy that entire contract. The required order, once a compatible verified
+matrix is available, is statistics before pruning:
+
+```bash
 hddflyzer chem stats base aocd
-hddflyzer chem stats hddf aocd
 hddflyzer chem pruning aocd
 ```
 
-Dimensionality-reduction commands include:
+These are command references, not an executable strict continuation of the
+two-column example. Statistics, pruning, and pruning-based projections require
+current inputs; regenerate the dependent products when their inputs change.
+
+Dimensionality-reduction commands also have prerequisites. Historical PCA
+requires BASE and HDDF columns, including
+`QED` and `Desirability_Profile`. HDDF scores remain pending, and no current
+strict profile supplies the full historical HDDF space. Feature-mode t-SNE
+and UMAP require recognized columns and reject unclassified descriptors.
+Sample size, variance and other data-dependent requirements also apply:
 
 ```bash
 hddflyzer dimred pca aocd
@@ -235,7 +268,8 @@ tanimoto  = structural similarity space from Morgan fingerprints
 pruning   = descriptor space after correlation-based feature pruning
 ```
 
-Visualization commands include:
+Visualization command references require the corresponding compatible
+artifacts and requested columns:
 
 ```bash
 hddflyzer viz npc aocd
@@ -260,13 +294,13 @@ Optional sampled feature calculation is available when Tanimoto sampling keeps
 fewer compounds than the full registry:
 
 ```bash
-hddflyzer chem features aocd --sampled
+hddflyzer chem features aocd --profile-file profile.json --sampled
 ```
 
 Optional pickle output is explicit and not the default:
 
 ```bash
-hddflyzer chem features aocd --save-pkl
+hddflyzer chem features aocd --profile-file profile.json --save-pkl
 ```
 
 ---
@@ -276,9 +310,16 @@ hddflyzer chem features aocd --save-pkl
 The same workflow engine can be called from Python:
 
 ```python
+from hddflyzer.chem.descriptors import ProfileStatus, make_custom_profile
 from hddflyzer.pipeline import execute_workflow
 
-execution = execute_workflow("aocd")
+profile = make_custom_profile(
+    ["MW", "RingCount"],
+    status=ProfileStatus.EXECUTABLE,
+)
+execution = execute_workflow(
+    "aocd", stage_names=["chem.features"], profile=profile
+)
 execution.ok
 execution.stage_results
 run = execution.run
@@ -464,7 +505,9 @@ make automatic chemical interpretations.
 
 ## Visualization from Results
 
-Visualization inputs can be resolved from reconstructed results:
+Visualization inputs can be resolved from reconstructed results. The HDDF
+scatter example requires a compatible historical HDDF table; it is not a
+continuation of the two-column strict example:
 
 ```python
 from hddflyzer.results import load_workflow_run
@@ -501,8 +544,10 @@ defensive handling around reconstructed results:
 - Pickle (`.pkl`) loading is blocked by default in public loaders.
 - Pickle can be loaded only with `allow_pickle=True`, and should be used only
   for trusted local files produced in a controlled environment.
-- Run tags are validated against empty values, path traversal, absolute paths,
-  and path separators.
+- The strict descriptor workflow, result reconstruction, and manifest writer
+  validate tags against empty values, traversal, absolute paths, and path
+  separators. Some inherited entry points sanitize tags before validation; use
+  trusted, simple dataset tags.
 - Artifacts reconstructed from `manifest.json` must resolve inside the
   corresponding `results/<tag>/` run directory.
 - `update_manifest()` rejects files outside `results/<tag>/`.
@@ -553,18 +598,19 @@ main()/hddflyzer       command-line parsing and process exit behavior
 
 ---
 
-## Descriptor Families
+## Descriptor Characterization
 
-| Family | Description |
-| --- | --- |
-| Constitutional | Molecular weight, LogP, H-bonding, rings, rotatable bonds |
-| Topological | Chi, Kappa, Balaban, Bertz, graph indices |
-| Electronic | Partial charges and VSA descriptors |
-| Geometrical | Currently limited; conformer-based 3D descriptors are planned |
-| Hybrid | Derived ratios from base descriptors |
-| HDDF | QED, lead-likeness, pharmacophore complexity, synthetic accessibility, desirability |
-| Reference Similarity | Morgan, FeatMorgan, AtomPair, RDKFingerprint, Torsion, Layered, MACCS; stored under `features/reference/` |
-| Reference MCS | Maximum common substructure size, molecule atom counts, Tanimoto, and overlap; stored under `features/reference/` |
+Intrinsic descriptors use a faceted characterization rather than one closed
+family taxonomy. Each stable scalar identity may independently describe its
+molecular-information requirements, result semantics and units,
+methodological bases, conditional dependencies, and output-group membership.
+The five VSA vectors and BCUT2D are metadata groups over existing scalar
+outputs, not additional descriptors or calculation paths. The six historical
+profile types remain compatibility labels only, and no profile is selected
+implicitly.
+
+Reference Similarity and Reference MCS remain separate molecule-reference
+features under `features/reference/`; they are not intrinsic catalog members.
 
 ---
 
@@ -582,7 +628,12 @@ TXT  = only for small human-facing operational files such as selected_features.t
 ```
 
 The goal is low redundancy, reproducible outputs, stable paths, and readable
-data products suitable for real dataset analysis.
+data products. Verified intrinsic matrix readers check the current attempt,
+structured engine results, metadata and matrix cells. Diagnostic and failed
+evidence is segregated. These checks do not authenticate external files or
+certify every derived artifact, arbitrary file reads, or the source population.
+See [Usage](docs/usage.md#explicit-molecular-descriptor-representations) for
+the exact boundaries.
 
 ---
 
@@ -618,6 +669,14 @@ contracts may still evolve as the real-data pipeline matures.
 
 ---
 
+## Documentation
+
+The full documentation is published at:
+
+https://nanobiostructuresrg.github.io/hddflyzer/
+
+---
+
 ## Contributing
 
 Contributions are welcome. Please open an issue before submitting a pull request.
@@ -635,18 +694,13 @@ If you use **HDDFlyzer** in your research, please cite it using the metadata in
 [CITATION.cff](CITATION.cff) or the format below:
 
 ```text
-Contreras-Torres, F. F. and Saldivar-González, F. I. (2026). HDDFlyzer: High-Dimensional Descriptor-based Feature Space Analyzer. https://github.com/NanoBiostructuresRG/hddflyzer
+Contreras-Torres, F. F., & Saldivar-González, F. I. (2026). HDDFlyzer: High-Dimensional Descriptor-based Feature Space Analyzer (Version v0.1.6) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.20707296
 ```
-
----
-
-## Author
-
-Developed by **Flavio F. Contreras-Torres** (Tecnologico de Monterrey) and **Fernanda I. Saldivar-González** (Tecnologico de Monterrey)
-Monterrey, Mexico - June 2026
 
 ---
 
 ## License
 
-LGPL-3.0-or-later. See `LICENSE`, `COPYING`, and `COPYING.LESSER`.
+This project is licensed under the terms of the
+[GNU Lesser General Public License v3.0 or later](LICENSE).
+SPDX identifier: `LGPL-3.0-or-later`.

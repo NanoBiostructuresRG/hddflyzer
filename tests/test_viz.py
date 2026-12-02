@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from hddflyzer.config import settings
+from hddflyzer.io import FeatureArtifactValidationError
 from hddflyzer.viz.distributions import _resolve_input
 from hddflyzer.viz.npclassifier_plots import (
     _fig_class,
@@ -60,14 +61,15 @@ def test_npclassifier_plot_selection_aliases():
     assert _resolve_plot_selection("all") == ["pathway", "class", "superclass"]
 
 
-def test_distribution_input_does_not_select_pickle_by_default(monkeypatch, tmp_path):
+def test_distribution_input_rejects_unverified_pickle_even_with_opt_in(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "RESULTS_DIR", str(tmp_path / "results"))
     features = tmp_path / "results" / "aocd" / "features" / "full"
     features.mkdir(parents=True)
     pd.DataFrame({"identifier": ["A1"], "MW": [100.0]}).to_pickle(
         features / "features.pkl")
 
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(FeatureArtifactValidationError):
         _resolve_input("aocd")
 
-    assert _resolve_input("aocd", allow_pickle=True).endswith("features.pkl")
+    with pytest.raises(FeatureArtifactValidationError):
+        _resolve_input("aocd", allow_pickle=True)

@@ -5,13 +5,18 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from json import JSONDecodeError
 from pathlib import Path
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any
 
 from hddflyzer.config import settings
-from hddflyzer.utils.naming import validate_tag
+from hddflyzer.io.readers import _current_derived_outputs
+from hddflyzer.utils.naming import is_descriptor_evidence_path, validate_tag
+
+if TYPE_CHECKING:
+    from hddflyzer.science import DescriptorSpace, ProjectionSpace, SimilaritySpace
 
 from .artifacts import (
     KIND_DESCRIPTOR_TABLE,
@@ -21,7 +26,6 @@ from .artifacts import (
     ResultArtifact,
     classify_artifact,
 )
-
 
 STAGE_PREFIXES = {
     "registry": ("data.",),
@@ -63,14 +67,20 @@ class WorkflowRun:
 
     @property
     def current_outputs(self) -> list[str]:
-        """list of str: Currently registered manifest output paths."""
-        return list(self.manifest.get("current_outputs", []))
+        """list of str: Current ordinary output paths, excluding attempt evidence."""
+        return _current_derived_outputs(self.manifest_path.parent, [
+            path for path in self.manifest.get("current_outputs", [])
+            if not is_descriptor_evidence_path(path)
+        ])
 
     @property
     def output_categories(self) -> dict[str, list[str]]:
         """dict: Output paths grouped by workflow area."""
+        current = set(self.current_outputs)
         return {
-            category: list(outputs)
+            category: [
+                path for path in outputs if path in current
+            ]
             for category, outputs in self.manifest.get(
                 "output_categories", {}
             ).items()
@@ -184,6 +194,8 @@ class WorkflowRun:
                 self.manifest_path.parent,
                 relative_path,
             )
+            if is_descriptor_evidence_path(artifact_path):
+                continue
             display_path = _display_path(relative_path)
             artifact_category = _category_for_output(
                 relative_path, output_categories)
@@ -315,7 +327,7 @@ class WorkflowRun:
         operation: str | None = None,
         required: str | Iterable[str] | None = None,
         allow_pickle: bool = False,
-    ) -> "DescriptorSpace":
+    ) -> DescriptorSpace:
         """Load a descriptor-table artifact as a scientific descriptor space.
 
         Parameters
@@ -351,7 +363,7 @@ class WorkflowRun:
         operation: str | None = None,
         required: str | Iterable[str] | None = None,
         allow_pickle: bool = False,
-    ) -> "SimilaritySpace":
+    ) -> SimilaritySpace:
         """Load a Tanimoto matrix artifact as a scientific similarity space.
 
         Parameters
@@ -388,7 +400,7 @@ class WorkflowRun:
         operation: str | None = None,
         required: str | Iterable[str] | None = None,
         allow_pickle: bool = False,
-    ) -> "ProjectionSpace":
+    ) -> ProjectionSpace:
         """Load projection coordinates as a scientific projection space.
 
         Parameters
@@ -504,6 +516,7 @@ def _matches_required(
 ) -> bool:
     """Return True when a manifest path matches required fragments."""
     path = _display_path(relative_path)
+    fragments: tuple[str, ...]
     if isinstance(required, str):
         fragments = (required,)
     else:
@@ -585,18 +598,18 @@ def load_workflow_run(
 def _validate_manifest(manifest: Any, manifest_path: Path) -> None:
     """Validate the minimal manifest structure required for reconstruction."""
     if not isinstance(manifest, dict):
-        raise ValueError(f"Manifest must be a JSON object: {manifest_path}")
+        raise ValueError(f"Manifest must be a JSON object: {manifest_path}")  # noqa: TRY004
     if not isinstance(manifest.get("tag"), str):
-        raise ValueError(f"Manifest missing string tag: {manifest_path}")
+        raise ValueError(f"Manifest missing string tag: {manifest_path}")  # noqa: TRY004
     if not isinstance(manifest.get("operations"), list):
-        raise ValueError(f"Manifest missing operations list: {manifest_path}")
+        raise ValueError(f"Manifest missing operations list: {manifest_path}")  # noqa: TRY004
     if not isinstance(manifest.get("current_outputs"), list):
-        raise ValueError(
+        raise ValueError(  # noqa: TRY004
             f"Manifest missing current_outputs list: {manifest_path}")
     if not isinstance(manifest.get("workflow_contract"), dict):
-        raise ValueError(
+        raise ValueError(  # noqa: TRY004
             f"Manifest missing workflow_contract object: {manifest_path}")
     output_categories = manifest.get("output_categories", {})
     if not isinstance(output_categories, dict):
-        raise ValueError(
+        raise ValueError(  # noqa: TRY004
             f"Manifest output_categories must be an object: {manifest_path}")

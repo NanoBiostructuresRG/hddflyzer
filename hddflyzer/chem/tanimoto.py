@@ -12,18 +12,18 @@ Usage
     python -m hddflyzer.chem.tanimoto <tag>
 """
 
+import json
 import os
 import sys
-import json
+
 import numpy as np
 import pandas as pd
-from typing import List, Tuple
 
 from hddflyzer.config import get_path
 from hddflyzer.data.registry import ensure_registry, load_registry
+from hddflyzer.io import update_manifest
 from hddflyzer.utils.columns import find_smiles_column
 from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.io import update_manifest
 
 # RDKit is a hard dependency for this module
 try:
@@ -43,7 +43,7 @@ CLUSTER_DIST = 0.4
 # FINGERPRINTS
 # ============================================================
 
-def build_morgan_fps(smiles_list: List[str]) -> Tuple[list, List[int]]:
+def build_morgan_fps(smiles_list: list[str]) -> tuple[list, list[int]]:
     """
     Build Morgan fingerprints for a list of SMILES.
 
@@ -104,8 +104,8 @@ def stats_from_matrix(mat: np.ndarray) -> dict:
         "max":         round(float(np.max(vals)), 6),
         "p10":         round(float(np.percentile(vals, 10)), 6),
         "p90":         round(float(np.percentile(vals, 90)), 6),
-        "n_pairs":     int(len(vals)),
-        "n_compounds": int(len(mat)),
+        "n_pairs":     len(vals),
+        "n_compounds": len(mat),
         "unique_threshold": DIVERSITY_THRESHOLD,
         "n_unique": n_unique,
         "unique_percent": round(n_unique / len(mat) * 100, 6),
@@ -129,7 +129,7 @@ def _count_similarity_clusters(mat: np.ndarray, threshold: float) -> int:
     dist = (dist + dist.T) / 2.0
     condensed = squareform(dist, checks=False)
     labels = fcluster(linkage(condensed, method="average"), t=threshold, criterion="distance")
-    return int(len(np.unique(labels)))
+    return len(np.unique(labels))
 
 
 def _remove_if_exists(path: str) -> None:
@@ -163,7 +163,7 @@ def run(tag: str) -> bool:
     try:
         registry_path = ensure_registry(tag)
         df = load_registry(tag, valid_only=True)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"[ERROR] {e}")
         return False
 
@@ -227,8 +227,8 @@ def run(tag: str) -> bool:
         "source_registry": registry_path,
         "id_column": id_col,
         "smiles_column": smiles_col,
-        "n_input_compounds": int(len(smiles_list)),
-        "n_valid_fingerprints": int(len(fps)),
+        "n_input_compounds": len(smiles_list),
+        "n_valid_fingerprints": len(fps),
         "n_invalid_smiles": int(n_invalid),
         "fingerprint": {
             "type": "Morgan",

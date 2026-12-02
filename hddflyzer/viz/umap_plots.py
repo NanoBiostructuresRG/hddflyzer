@@ -23,22 +23,21 @@ Usage
     python -m hddflyzer.viz.umap_plots pruning  aocd Desirability_Profile
 """
 
-import os
-import sys
-import re
 import glob
-import numpy as np
-import pandas as pd
+import os
+import re
+import sys
+from pathlib import Path
+
 import matplotlib.pyplot as plt
+import pandas as pd
 import seaborn as sns
-from matplotlib.ticker import FormatStrFormatter
 from matplotlib.lines import Line2D
-from typing import Dict, List, Optional, Set, Tuple
+from matplotlib.ticker import FormatStrFormatter
 
 from hddflyzer.config import get_path
+from hddflyzer.io.readers import _validate_derived_path
 from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.viz.colors import TAG_COLORS
-
 
 # ============================================================
 # SHARED COLOR UTILITIES
@@ -78,7 +77,7 @@ def _scatter_plot(df: pd.DataFrame,
                   color_col: str,
                   tag: str, subtitle: str,
                   out_path: str,
-                  size: int = 26, alpha: float = 0.85) -> Optional[str]:
+                  size: int = 26, alpha: float = 0.85) -> str | None:
 
     if x_col not in df.columns or y_col not in df.columns:
         print(f"[WARN] Columns {x_col}/{y_col} not found.")
@@ -89,7 +88,7 @@ def _scatter_plot(df: pd.DataFrame,
 
     data   = df[[x_col, y_col, color_col]].copy()
     is_num = pd.api.types.is_numeric_dtype(data[color_col])
-    fig, ax = plt.subplots(figsize=(8, 6))
+    _fig, ax = plt.subplots(figsize=(8, 6))
 
     if is_num:
         vals  = pd.to_numeric(data[color_col], errors="coerce")
@@ -154,8 +153,8 @@ def _find_features_file(tag: str) -> str:
     return max(candidates, key=os.path.getmtime)
 
 
-def _detect_combos(df: pd.DataFrame) -> Dict[str, Set[Tuple]]:
-    combos: Dict[str, Set[Tuple]] = {
+def _detect_combos(df: pd.DataFrame) -> dict[str, list[tuple[int, float]]]:
+    combos: dict[str, set[tuple[int, float]]] = {
         "combined": set(), "base": set(), "hddf": set()}
     regex = re.compile(
         r"UMAP[12]_(combined|base|hddf)_nn(\d+)_dist([0-9]*\.?[0-9]+)")
@@ -168,9 +167,9 @@ def _detect_combos(df: pd.DataFrame) -> Dict[str, Set[Tuple]]:
 
 def plot_umap_features(tag: str,
                         color_col: str = "QED",
-                        nns: List[int] = None,
-                        dists: List[float] = None,
-                        kinds: List[str] = None) -> bool:
+                        nns: list[int] | None = None,
+                        dists: list[float] | None = None,
+                        kinds: list[str] | None = None) -> bool:
     kinds = kinds or ["combined"]
     try:
         path = _find_features_file(tag)
@@ -219,7 +218,7 @@ def _find_tanimoto_file(tag: str) -> str:
     raise FileNotFoundError(f"Not found: {path}")
 
 
-def _detect_tanimoto_combos(df: pd.DataFrame) -> Set[Tuple]:
+def _detect_tanimoto_combos(df: pd.DataFrame) -> set[tuple]:
     combos = set()
     regex = re.compile(r"UMAP[12]_tanimoto_nn(\d+)_dist([0-9]*\.?[0-9]+)")
     for c in df.columns:
@@ -231,8 +230,8 @@ def _detect_tanimoto_combos(df: pd.DataFrame) -> Set[Tuple]:
 
 def plot_umap_tanimoto(tag: str,
                         color_col: str = "Pathway",
-                        nns: List[int] = None,
-                        dists: List[float] = None) -> bool:
+                        nns: list[int] | None = None,
+                        dists: list[float] | None = None) -> bool:
     try:
         path = _find_tanimoto_file(tag)
         df = pd.read_csv(path)
@@ -273,11 +272,12 @@ def _find_pruning_file(tag: str) -> str:
             f"Run: python -m hddflyzer.dimred.umap pruning {tag}")
     path = os.path.join(base, "umap_pruning_coordinates.csv")
     if os.path.exists(path):
+        _validate_derived_path(Path(path))
         return path
     raise FileNotFoundError(f"Not found: {path}")
 
 
-def _detect_pruning_combos(df: pd.DataFrame) -> Set[Tuple]:
+def _detect_pruning_combos(df: pd.DataFrame) -> set[tuple]:
     combos = set()
     regex  = re.compile(r"UMAP[12]_nn(\d+)_dist([0-9]*\.?[0-9]+)")
     for c in df.columns:
@@ -289,12 +289,12 @@ def _detect_pruning_combos(df: pd.DataFrame) -> Set[Tuple]:
 
 def plot_umap_pruning(tag: str,
                        color_col: str = "QED",
-                       nns: List[int] = None,
-                       dists: List[float] = None) -> bool:
+                       nns: list[int] | None = None,
+                       dists: list[float] | None = None) -> bool:
     try:
         path = _find_pruning_file(tag)
         df   = pd.read_csv(path)
-    except FileNotFoundError as e:
+    except (OSError, ValueError) as e:
         print(f"[ERROR] {e}")
         return False
 

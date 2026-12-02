@@ -2,12 +2,12 @@
 
 """Explicit pipeline runner for HDDFlyzer real-data workflows."""
 
+from collections.abc import Iterable
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
-from typing import Iterable, List, Optional
-
-from hddflyzer.utils.naming import sanitize_tag
 
 from hddflyzer.results import WorkflowRun, load_workflow_run
+from hddflyzer.utils.naming import sanitize_tag
 
 from .contracts import PipelineContext, StageResult
 from .stages import default_stages
@@ -46,12 +46,14 @@ class WorkflowExecution:
 
 def run_pipeline(
     tag: str,
-    stage_names: Optional[Iterable[str]] = None,
+    stage_names: Iterable[str] | None = None,
     include_sample: bool = True,
     include_dimred: bool = True,
     save_pickle: bool = False,
     continue_on_error: bool = False,
-) -> List[StageResult]:
+    profile=None,
+    profile_file: str | None = None,
+) -> list[StageResult]:
     """Run an ordered HDDFlyzer pipeline for a dataset tag.
 
     Parameters
@@ -59,7 +61,9 @@ def run_pipeline(
     tag : str
         Dataset tag to process.
     stage_names : iterable of str, optional
-        Stage names to run. When omitted, the default stage sequence is used.
+        Ordered stage names to run. Only None selects the default sequence.
+        Explicit plans must be nonempty, unique and respect known dependencies
+        among requested stages. Unrequested stages are never inserted.
     include_sample : bool, default=True
         Whether to include the Tanimoto sampling stage in the default stage
         sequence.
@@ -79,7 +83,9 @@ def run_pipeline(
     Raises
     ------
     ValueError
-        If ``stage_names`` contains an unknown stage name.
+        If an explicit stage plan is empty, unordered, duplicated, unknown,
+        disabled by a skip option, or incompatible with known dependencies or
+        consumer column requirements.
 
     Notes
     -----
@@ -89,29 +95,104 @@ def run_pipeline(
     needed.
     """
     tag = sanitize_tag(tag)
-    requested = set(stage_names or [])
-    context = PipelineContext(
-        tag=tag,
-        save_pickle=save_pickle,
-        continue_on_error=continue_on_error,
-    )
     stages = default_stages(
         include_sample=include_sample,
         include_dimred=include_dimred,
     )
-    if requested:
-        stages = [stage for stage in stages if stage.name in requested]
-        missing = requested - {stage.name for stage in stages}
+    if stage_names is not None:
+        if isinstance(stage_names, (str, bytes, AbstractSet)):
+            raise ValueError("Explicit pipeline stages must be an ordered iterable of names")
+        requested = list(stage_names)
+        if not requested:
+            raise ValueError("Explicit pipeline stage plan must not be empty")
+        if any(not isinstance(name, str) or not name.strip() for name in requested):
+            raise ValueError("Explicit pipeline stage names must be nonempty strings")
+        if len(set(requested)) != len(requested):
+            raise ValueError("Explicit pipeline stage plan contains duplicate names")
+        available = {stage.name: stage for stage in stages}
+        missing = set(requested) - available.keys()
         if missing:
-            raise ValueError(f"Unknown pipeline stages: {', '.join(sorted(missing))}")
+            raise ValueError(f"Unknown or disabled pipeline stages: {', '.join(sorted(missing))}")
+        _validate_stage_order(requested)
+        stages = [available[name] for name in requested]
+
+    stage_ids = [stage.name for stage in stages]
+    resolved_definition = None
+    profile_file_sha256 = None
+    if "chem.features" in stage_ids:
+        from hddflyzer.chem.descriptor_workflow import resolve_profile_selection
+        from hddflyzer.chem.descriptors import (
+            Dimensionality,
+            build_full_catalog,
+            resolve_profile,
+        )
+
+        resolved_definition, profile_file_sha256 = resolve_profile_selection(
+            profile, profile_file=profile_file
+        )
+        resolved = resolve_profile(
+            resolved_definition,
+            build_full_catalog(),
+            require_executable=True,
+            capabilities=frozenset({"molecule", "molecule_2d"}),
+        )
+        outside_boundary = [
+            item.definition.identifier
+            for item in resolved.descriptors
+            if item.definition.dimensionality is not Dimensionality.ONE_D_TWO_D
+        ]
+        if outside_boundary:
+            raise ValueError(
+                "Pipeline strict calculation is limited to 1D/2D descriptors: "
+                + ", ".join(outside_boundary)
+            )
+        _validate_stage_compatibility(stage_ids, {
+            item.definition.output_name for item in resolved.descriptors
+        })
+    elif profile is not None or profile_file is not None:
+        raise ValueError(
+            "A descriptor profile is accepted only when chem.features is requested"
+        )
+
+    if "chem.features" not in stage_ids and _FEATURE_CONSUMERS.intersection(stage_ids):
+        from hddflyzer.io import validate_features_artifacts
+
+        metadata = validate_features_artifacts(tag)
+        _validate_stage_compatibility(
+            stage_ids,
+            set(metadata["descriptor_columns"]),
+        )
+
+    context = PipelineContext(
+        tag=tag,
+        save_pickle=save_pickle,
+        continue_on_error=continue_on_error,
+        profile=resolved_definition,
+        profile_file_sha256=profile_file_sha256,
+    )
 
     results = []
     print(f"[INFO] Running pipeline for tag='{tag}'")
     for stage in stages:
         print(f"[PIPELINE] {stage.name}")
+        if stage.name in _FEATURE_CONSUMERS:
+            from hddflyzer.io import validate_features_artifacts
+
+            try:
+                metadata = validate_features_artifacts(tag)
+                _validate_stage_compatibility(
+                    [stage.name], set(metadata["descriptor_columns"])
+                )
+            except (FileNotFoundError, ValueError) as exc:
+                result = StageResult(stage.name, False, str(exc))
+                results.append(result)
+                print(f"[ERROR] Pipeline blocked before {stage.name}: {exc}")
+                break
         result = stage.run(context)
         results.append(result)
-        if not result.ok and not context.continue_on_error:
+        if not result.ok and (
+            not context.continue_on_error or stage.name == "chem.features"
+        ):
             print(f"[ERROR] Pipeline stopped at stage: {stage.name}")
             break
 
@@ -120,13 +201,115 @@ def run_pipeline(
     return results
 
 
+_FEATURE_CONSUMERS = frozenset({
+    "chem.curate_features", "chem.stats.base", "chem.stats.hddf",
+    "chem.pruning", "dimred.pca", "dimred.tsne.features",
+    "dimred.tsne.pruning", "dimred.umap.features", "dimred.umap.pruning",
+})
+
+
+def _validate_stage_order(stage_names: list[str]) -> None:
+    """Reject inversions of known producer/consumer dependencies.
+
+    Check only producers explicitly requested in this plan. Existing artifacts
+    may supply omitted prerequisites; their validity is a separate check.
+    No stages are inserted or reordered.
+    """
+    prerequisites = {
+        name: {"data.prepare", "chem.features"}
+        for name in _FEATURE_CONSUMERS
+    }
+    prerequisites.update({
+        "annotate.npc": {"data.prepare"},
+        "chem.tanimoto": {"data.prepare"},
+        "chem.features": {"data.prepare"},
+        "chem.sample": {"data.prepare", "chem.tanimoto"},
+        "chem.pruning": {"data.prepare", "chem.features", "chem.stats.base"},
+    })
+    for name in ("dimred.tsne", "dimred.umap"):
+        prerequisites[f"{name}.tanimoto"] = {
+            "data.prepare", "annotate.npc", "chem.tanimoto",
+        }
+        prerequisites[f"{name}.pruning"].update({"chem.stats.base", "chem.pruning"})
+
+    positions = {name: index for index, name in enumerate(stage_names)}
+    for consumer in stage_names:
+        for producer in sorted(prerequisites.get(consumer, ())):
+            if producer in positions and positions[producer] > positions[consumer]:
+                raise ValueError(
+                    f"Invalid pipeline stage order: {producer} must precede {consumer}"
+                )
+
+
+def _validate_stage_compatibility(
+    stage_names: list[str],
+    descriptor_outputs: set[str],
+) -> None:
+    """Check necessary column requirements, not data-dependent feasibility."""
+    def require_columns(stage: str, required) -> None:
+        missing = set(required) - descriptor_outputs
+        if missing:
+            raise ValueError(
+                f"Stage {stage} is incompatible with the selected representation; "
+                "missing columns: " + ", ".join(sorted(missing))
+            )
+
+    def require_count(stage: str, columns, minimum: int, space: str) -> None:
+        if len(columns) < minimum:
+            raise ValueError(
+                f"Stage {stage} is incompatible with the selected representation; "
+                f"requires at least {minimum} {space} descriptors, found {len(columns)}"
+            )
+
+    for stage in stage_names:
+        if stage == "chem.stats.hddf":
+            from hddflyzer.chem.stats import HDDF_COLUMNS
+
+            require_columns(stage, HDDF_COLUMNS)
+        elif stage == "chem.stats.base":
+            from hddflyzer.config import (
+                EXCLUDED_CATEGORIES,
+                EXCLUDED_DESCRIPTORS,
+                load_descriptor_config,
+            )
+
+            required, _ = load_descriptor_config(
+                excluded_categories=EXCLUDED_CATEGORIES,
+                excluded_descriptors=EXCLUDED_DESCRIPTORS,
+            )
+            require_columns(stage, required)
+        elif stage in {"dimred.pca", "dimred.tsne.features", "dimred.umap.features"}:
+            from hddflyzer.utils.descriptors import categorize_descriptors
+
+            try:
+                categories = categorize_descriptors(
+                    sorted(descriptor_outputs), require_complete=True, identity_columns=(),
+                )
+            except ValueError as exc:
+                raise ValueError(f"Stage {stage}: {exc}") from exc
+            if stage == "dimred.pca":
+                from hddflyzer.dimred.pca import PCA_COLOR_COLUMNS
+
+                require_columns(stage, PCA_COLOR_COLUMNS)
+                require_count(stage, categories["all_base"], 2, "BASE")
+                require_count(stage, categories["hddf"], 2, "HDDF")
+            else:
+                require_count(stage, categories["all_included"], 2, "recognized")
+        elif stage in {"dimred.tsne.pruning", "dimred.umap.pruning"}:
+            # The actual selected subset and its provenance are separate
+            # prerequisites. Fewer than two input columns can never suffice.
+            require_count(stage, descriptor_outputs, 2, "input")
+
+
 def run_workflow(
     tag: str,
-    stage_names: Optional[Iterable[str]] = None,
+    stage_names: Iterable[str] | None = None,
     include_sample: bool = True,
     include_dimred: bool = True,
     save_pickle: bool = False,
     continue_on_error: bool = False,
+    profile=None,
+    profile_file: str | None = None,
 ) -> WorkflowRun:
     """Run a pipeline and return the reconstructed workflow run.
 
@@ -135,7 +318,9 @@ def run_workflow(
     tag : str
         Dataset tag to process.
     stage_names : iterable of str, optional
-        Stage names to run. When omitted, the default stage sequence is used.
+        Ordered stage names to run. Only None selects the default sequence.
+        Explicit plans must be nonempty, unique and respect known dependencies
+        among requested stages. Unrequested stages are never inserted.
     include_sample : bool, default=True
         Whether to include the Tanimoto sampling stage.
     include_dimred : bool, default=True
@@ -166,6 +351,8 @@ def run_workflow(
         include_dimred=include_dimred,
         save_pickle=save_pickle,
         continue_on_error=continue_on_error,
+        profile=profile,
+        profile_file=profile_file,
     )
     failed = [result.name for result in results if not result.ok]
     if failed and not continue_on_error:
@@ -177,11 +364,13 @@ def run_workflow(
 
 def execute_workflow(
     tag: str,
-    stage_names: Optional[Iterable[str]] = None,
+    stage_names: Iterable[str] | None = None,
     include_sample: bool = True,
     include_dimred: bool = True,
     save_pickle: bool = False,
     continue_on_error: bool = False,
+    profile=None,
+    profile_file: str | None = None,
 ) -> WorkflowExecution:
     """Run a pipeline and return execution status plus reconstructed results.
 
@@ -190,7 +379,9 @@ def execute_workflow(
     tag : str
         Dataset tag to process.
     stage_names : iterable of str, optional
-        Stage names to run. When omitted, the default stage sequence is used.
+        Ordered stage names to run. Only None selects the default sequence.
+        Explicit plans must be nonempty, unique and respect known dependencies
+        among requested stages. Unrequested stages are never inserted.
     include_sample : bool, default=True
         Whether to include the Tanimoto sampling stage.
     include_dimred : bool, default=True
@@ -220,6 +411,8 @@ def execute_workflow(
         include_dimred=include_dimred,
         save_pickle=save_pickle,
         continue_on_error=continue_on_error,
+        profile=profile,
+        profile_file=profile_file,
     )
     try:
         run = load_workflow_run(clean_tag)

@@ -6,13 +6,13 @@ import pytest
 
 
 def test_import_hddflyzer_chem_works():
-    import hddflyzer.chem as chem
+    from hddflyzer import chem
 
     assert chem is not None
 
 
 def test_eager_public_names_are_available():
-    import hddflyzer.chem as chem
+    from hddflyzer import chem
 
     assert isinstance(chem.HDDF_COLUMNS, list)
     assert chem.DEFAULT_THRESHOLD == 0.80
@@ -20,7 +20,7 @@ def test_eager_public_names_are_available():
 
 
 def test_chem_all_contains_eager_and_lazy_names():
-    import hddflyzer.chem as chem
+    from hddflyzer import chem
 
     expected = {
         "HDDF_COLUMNS",
@@ -35,13 +35,13 @@ def test_chem_all_contains_eager_and_lazy_names():
 
 
 def test_unknown_attribute_raises_attribute_error():
-    import hddflyzer.chem as chem
+    from hddflyzer import chem
 
     with pytest.raises(AttributeError):
-        chem.not_a_real_export
+        _ = chem.not_a_real_export
 
 
 def test_lazy_rdkit_dependent_symbol_resolves():
-    import hddflyzer.chem as chem
+    from hddflyzer import chem
 
     assert callable(chem.stats_from_matrix)

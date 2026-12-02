@@ -10,9 +10,15 @@ from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
+from hddflyzer.io.readers import (
+    _validate_derived_path,
+    is_intrinsic_feature_path,
+    read_feature_path,
+)
+from hddflyzer.utils.naming import is_descriptor_evidence_path
 
 KIND_MOLECULE_REGISTRY = "molecule_registry"
 KIND_DESCRIPTOR_TABLE = "descriptor_table"
@@ -108,16 +114,31 @@ def load_artifact(
     matrices. Tanimoto matrices are loaded with ``numpy.load(...,
     allow_pickle=False)``.
     """
+    if (
+        is_descriptor_evidence_path(artifact.relative_path)
+        or is_descriptor_evidence_path(artifact.path)
+        or is_descriptor_evidence_path(artifact.path.resolve())
+    ):
+        raise ValueError(
+            "Segregated descriptor evidence is not an ordinary result artifact; "
+            "inspect the evidence files directly."
+        )
     if not artifact.path.exists():
         raise FileNotFoundError(f"Artifact file not found: {artifact.path}")
 
+    _validate_derived_path(artifact.path)
     metadata = dict(artifact.metadata or {})
     if artifact.kind in {
         KIND_DESCRIPTOR_TABLE,
         KIND_PROJECTION_COORDINATES,
         KIND_MOLECULE_REGISTRY,
     }:
-        data = _load_table(artifact.path, allow_pickle=allow_pickle)
+        if any(is_intrinsic_feature_path(path) for path in (
+            artifact.relative_path, artifact.path, artifact.path.resolve(),
+        )):
+            data = read_feature_path(artifact.path, allow_pickle=allow_pickle)
+        else:
+            data = _load_table(artifact.path, allow_pickle=allow_pickle)
         _validate_table_artifact(data, artifact)
     elif artifact.kind == KIND_METADATA:
         data = _load_json(artifact.path)
@@ -152,6 +173,8 @@ def classify_artifact(relative_path: str, operation: str | None = None) -> str:
         Semantic artifact kind. Unknown paths return ``"unknown"``.
     """
     path = relative_path.replace("\\", "/")
+    if is_descriptor_evidence_path(path):
+        return KIND_UNKNOWN
     name = Path(path).name.lower()
     suffix = Path(path).suffix.lower()
     operation = operation or ""
@@ -242,7 +265,7 @@ def _load_json(path: Path) -> dict:
     except JSONDecodeError as e:
         raise ValueError(f"Invalid metadata JSON: {path}") from e
     if not isinstance(data, dict):
-        raise ValueError(f"Metadata JSON must be an object: {path}")
+        raise ValueError(f"Metadata JSON must be an object: {path}")  # noqa: TRY004
     return data
 
 

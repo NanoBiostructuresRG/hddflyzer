@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.1.6] - 2026-12-02
+
+### Added
+
+- Added an extensible molecular descriptor catalog and explicit descriptor
+  profile resolution.
+- Added a unified molecular descriptor calculation engine with a comprehensive
+  RDKit descriptor catalog.
+- Added traceable descriptor workflows with explicit calculation profiles,
+  metadata, and publication contracts.
+- Added a public, in-memory causal descriptor-diagnostic report API with
+  registered partial-charge and BCUT2D evidence rules.
+
+### Changed
+
+- Strengthened strict descriptor publication requirements through linked
+  diagnostic evidence.
+- Consolidated descriptor regression fixtures and improved cross-platform
+  provider accreditation.
+- Strengthened reference fingerprint similarity and maximum common
+  substructure (MCS) calculation and publication contracts.
+- Added explicit correlation completeness requirements before publication
+  and descriptor pruning.
+- Improved internal type annotations and code quality while preserving
+  established public interfaces.
+- Removed the redundant `environment.yml` and centralized dependency
+  declarations in `pyproject.toml`.
+
+### Fixed
+
+- Corrected BCUT2D reference comparisons and supported documented provider
+  overload signatures across platforms.
+- Prevented failed fingerprint and MCS calculations from being represented
+  as numerical zeros.
+- Corrected fingerprint compatibility fallbacks and added implementation
+  provenance.
+- Rejected incomplete or canceled MCS calculations.
+- Prevented incomplete reference-feature and correlation artifacts from
+  replacing previously valid outputs.
+- Added recovery safeguards for interrupted artifact publication.
+- Prevented pruning from consuming correlation artifacts without sufficient
+  completeness evidence.
+- Resolved internal static typing and lint findings.
+
+### Validation
+
+- Local regression suite: 908 passed, 1 skipped.
+- Ruff: no outstanding lint findings, with documented local exceptions.
+- Internal Mypy analysis: no issues across 62 source files.
+- Verified fingerprint compatibility against RDKit 2026.03.2.
+
+### Notes
+
+- Repository-wide formatting is deferred to a separate maintenance cycle.
+- Full third-party type checking remains limited by an external
+  `rdkit-stubs` incompatibility.
+- Previously generated correlation artifacts without completeness evidence
+  must be regenerated before pruning.
+
+---
+
 ## [0.1.5] - 2026-06-15
 
 ### Added
@@ -247,6 +308,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+[0.1.6]: https://github.com/NanoBiostructuresRG/hddflyzer/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/NanoBiostructuresRG/hddflyzer/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/NanoBiostructuresRG/hddflyzer/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/NanoBiostructuresRG/hddflyzer/compare/v0.1.2...v0.1.3

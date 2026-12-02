@@ -4,9 +4,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 from hddflyzer.results import WorkflowRun
 
@@ -123,6 +123,7 @@ def _filter_required(
     """Return outputs matching required path fragments."""
     if required is None:
         return list(outputs)
+    fragments: tuple[str, ...]
     if isinstance(required, str):
         fragments = (required,)
     else:

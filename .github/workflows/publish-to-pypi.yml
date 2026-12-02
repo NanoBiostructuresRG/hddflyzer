@@ -60,10 +60,55 @@ jobs:
       - name: Install package with development dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          rdkit_requirement=()
+          if [ "${{ matrix.python-version }}" = "3.11" ]; then
+            rdkit_requirement=("rdkit==2026.3.2")
+          fi
+          python -m pip install -e ".[dev]" "${rdkit_requirement[@]}"
+
+      - name: Record and validate provider version
+        run: |
+          python - <<'PYTHON'
+          import sys
+          from rdkit import rdBase
+          print(f"Python {sys.version.split()[0]}; RDKit {rdBase.rdkitVersion}")
+          if sys.version_info[:2] == (3, 11) and rdBase.rdkitVersion != "2026.03.2":
+              raise SystemExit("The designated CI lane requires RDKit 2026.03.2")
+          PYTHON
 
       - name: Run tests
-        run: python -m pytest tests -q
+        run: python -m pytest tests -q --junitxml="$RUNNER_TEMP/pytest-ci.xml"
+
+      - name: Require all seven designated provider tests
+        if: matrix.python-version == '3.11'
+        run: |
+          python - <<'PYTHON'
+          from collections import Counter
+          from xml.etree import ElementTree as ET
+          from pathlib import Path
+          import os
+
+          expected = {
+              ("tests.test_descriptor_diagnostics_bcut", "test_actual_target_batch_reproduces_suppressed_missing_parameter_route"),
+              ("tests.test_descriptor_diagnostics_charge", "test_actual_target_batch_reproduces_order_sensitive_charge_evidence"),
+              ("tests.test_descriptor_engine", "test_direct_rdkit_empty_charge_initializers"),
+              ("tests.test_descriptor_engine_diagnostic", "test_designated_runtime_actual_coverage_and_outcomes"),
+              ("tests.test_descriptor_engine_diagnostic", "test_consolidated_diagnostic_reference_matches_live_designated_environment"),
+              ("tests.test_descriptor_facets", "test_rev2_catalog_matches_pinned_identity_in_designated_runtime"),
+              ("tests.test_descriptor_workflow", "test_strict_charge_gate_passes_ethanol_and_blocks_compromised_finite_cells"),
+          }
+          root = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "pytest-ci.xml").getroot()
+          counts = Counter()
+          for case in root.iter("testcase"):
+              key = (case.get("classname"), case.get("name"))
+              if key in expected:
+                  counts[key] += 1
+                  if any(case.find(tag) is not None for tag in ("failure", "error", "skipped")):
+                      raise SystemExit(f"Required provider test did not pass: {key}")
+          if counts != Counter({key: 1 for key in expected}):
+              raise SystemExit(f"Missing or duplicate required provider tests: {counts}")
+          print("RDKit 2026.03.2: 7/7 required provider tests passed")
+          PYTHON
 
       - name: Import smoke
         run: python -c "import hddflyzer; print(hddflyzer.__version__)"

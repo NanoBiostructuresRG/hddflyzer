@@ -16,17 +16,17 @@ Usage
 
 import os
 import sys
-import glob
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 import seaborn as sns
-from typing import List, Optional
 
-from hddflyzer.config import get_features_path, get_path
-from hddflyzer.io import load_df
+from hddflyzer.config import get_path
+from hddflyzer.io import resolve_features_csv
+from hddflyzer.io.readers import read_feature_path
 from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.viz.colors import anabook_palette_8, TAG_COLORS
+from hddflyzer.viz.colors import TAG_COLORS, anabook_palette_8
 
 # ============================================================
 # CONFIG
@@ -77,22 +77,9 @@ def _nice_label(feature: str) -> str:
 # ============================================================
 
 def _resolve_input(tag: str, allow_pickle: bool = False) -> str:
-    base = get_features_path(tag)
-    patterns = [
-        os.path.join(base, "features.csv"),
-        os.path.join(base, "features_*.csv"),
-    ]
-    if allow_pickle:
-        patterns.extend([
-            os.path.join(base, "features.pkl"),
-            os.path.join(base, "features_*.pkl"),
-        ])
-    for pattern in patterns:
-        files = sorted(glob.glob(pattern))
-        if files:
-            return files[0]
-    raise FileNotFoundError(
-        f"No features file found for tag '{tag}' in {base}")
+    # A strict publication always has a CSV; pickle-only legacy data is not
+    # a valid normal input, even with explicit pickle trust.
+    return resolve_features_csv(tag)
 
 
 def _clean_series(s: pd.Series,
@@ -108,14 +95,14 @@ def _clean_series(s: pd.Series,
 
 
 def build_long_df(
-    tags: List[str],
-    features: List[str],
+    tags: list[str],
+    features: list[str],
     allow_pickle: bool = False,
 ) -> pd.DataFrame:
     rows = []
     for tag in tags:
         path = _resolve_input(tag, allow_pickle=allow_pickle)
-        df   = load_df(path, allow_pickle=allow_pickle)
+        df   = read_feature_path(path, allow_pickle=allow_pickle)
         for feat in features:
             if feat not in df.columns:
                 print(f"[WARN] ({tag}) missing column: {feat}")
@@ -155,14 +142,14 @@ def save_stats(df_long: pd.DataFrame, out_dir: str) -> None:
 
 def plot_violin(df_long: pd.DataFrame,
                 feature: str,
-                out_dir: str) -> Optional[str]:
+                out_dir: str) -> str | None:
     sub = df_long[df_long["Feature"] == feature].copy()
     if sub.empty:
         return None
 
     sns.set_style("whitegrid")
     sns.set_context("talk")
-    fig, ax = plt.subplots(figsize=(10, 6))
+    _fig, ax = plt.subplots(figsize=(10, 6))
 
     order = (sub.groupby("Tag")["Value"]
                .median()
@@ -204,7 +191,7 @@ def plot_violin(df_long: pd.DataFrame,
 
 def plot_split_violin(df_long: pd.DataFrame,
                       feature: str,
-                      out_dir: str) -> Optional[str]:
+                      out_dir: str) -> str | None:
     sub  = df_long[df_long["Feature"] == feature].copy()
     tags = sub["Tag"].unique().tolist()
     if sub.empty or len(tags) != 2:
@@ -216,7 +203,7 @@ def plot_split_violin(df_long: pd.DataFrame,
 
     sns.set_style("whitegrid")
     sns.set_context("talk")
-    fig, ax = plt.subplots(figsize=(10, 6))
+    _fig, ax = plt.subplots(figsize=(10, 6))
 
     sns.violinplot(data=sub, x="Value", y="Tag",
                    hue="Tag", split=True,
@@ -249,7 +236,7 @@ def plot_kde(df_long: pd.DataFrame,
              out_dir: str,
              bw_adjust: float = 1.0,
              fill: bool = False,
-             tag_order: List[str] = None) -> Optional[str]:
+             tag_order: list[str] | None = None) -> str | None:
     sub  = df_long[df_long["Feature"] == feature].copy()
     if sub.empty:
         return None
@@ -265,7 +252,7 @@ def plot_kde(df_long: pd.DataFrame,
 
     sns.set_style("white")
     sns.set_context("talk")
-    fig, ax = plt.subplots(figsize=(9, 7))
+    _fig, ax = plt.subplots(figsize=(9, 7))
 
     for i, tag in enumerate(order):
         s = sub.loc[sub["Tag"] == tag, "Value"].dropna().astype(float)
@@ -301,8 +288,8 @@ def plot_kde(df_long: pd.DataFrame,
 # PIPELINE
 # ============================================================
 
-def run(tags: List[str],
-        features: List[str] = None,
+def run(tags: list[str],
+        features: list[str] | None = None,
         bw_adjust: float = 1.0) -> bool:
     features  = features or DEFAULT_FEATURES
     tags_key  = "_".join(tags)

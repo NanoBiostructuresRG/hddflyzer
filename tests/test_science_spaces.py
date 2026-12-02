@@ -380,3 +380,13 @@ def test_align_spaces_requires_two_or_more_spaces():
 
     with pytest.raises(ValueError, match="two or more spaces"):
         align_spaces(descriptor)
+
+
+def test_r16_descriptor_space_excludes_reserved_metadata_columns():
+    df = pd.DataFrame({
+        "identifier": ["001"], "SMILES": ["CCO"], "row_id": [1],
+        "RAW_SMILES": ["CCO"], "Source_Row": [7], "MW": [46.0],
+    })
+    space = to_descriptor_space(_loaded(KIND_DESCRIPTOR_TABLE, df))
+    assert space.feature_names == ("MW",)
+    assert space.molecule_ids == ("001",)

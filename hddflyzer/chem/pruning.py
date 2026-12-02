@@ -11,19 +11,55 @@ Usage
     python -m hddflyzer.chem.pruning <tag> [--threshold 0.85]
 """
 
+import argparse
+import json
 import os
 import sys
-import json
-import argparse
-import pandas as pd
-from typing import Dict, List, Set, Tuple
+from pathlib import Path
 
-from hddflyzer.config import get_path
-from hddflyzer.utils.naming import sanitize_tag
+import pandas as pd
+
+from hddflyzer.chem.stats import (
+    CorrelationValidationError,
+    _validate_complete_pair_table,
+)
+from hddflyzer.config import get_dataset_path, get_path
 from hddflyzer.io import update_manifest
+from hddflyzer.io.readers import (
+    _derived_parent_hashes,
+    _derived_provenance,
+    _load_features_with_identity,
+    _require_same_parent,
+    _validate_derived,
+)
+from hddflyzer.utils.naming import sanitize_tag
 
 DEFAULT_THRESHOLD = 0.80
 STATS_FILENAME    = "base_correlation_stats.csv"
+
+
+class CorrelationArtifactValidationError(ValueError):
+    """Raised when a correlation artifact is incomplete or inconsistent."""
+
+
+def _validate_complete_correlation_artifact(
+    stats_df: pd.DataFrame,
+    document: dict[str, object],
+) -> None:
+    """Require a complete, finite row for every eligible descriptor pair."""
+    meta_object = document.get("meta")
+    if not isinstance(meta_object, dict):
+        raise CorrelationArtifactValidationError(
+            "Correlation metadata has no pair-completeness record"
+        )
+    try:
+        _validate_complete_pair_table(stats_df, meta_object)
+    except CorrelationValidationError as exc:
+        raise CorrelationArtifactValidationError(str(exc)) from exc
+    if meta_object.get("square_matrices_complete") is not True:
+        raise CorrelationArtifactValidationError(
+            "Correlation artifact reports incomplete square matrices"
+        )
 
 
 # ============================================================
@@ -38,8 +74,8 @@ def build_redundant_pairs(stats_df: pd.DataFrame, threshold: float) -> pd.DataFr
     return pairs.sort_values("max_abs_corr", ascending=False).reset_index(drop=True)
 
 
-def build_redundancy_graph(pairs: pd.DataFrame) -> Dict[str, Set[str]]:
-    graph: Dict[str, Set[str]] = {}
+def build_redundancy_graph(pairs: pd.DataFrame) -> dict[str, set[str]]:
+    graph: dict[str, set[str]] = {}
     for _, row in pairs.iterrows():
         a, b = row["var_a"], row["var_b"]
         graph.setdefault(a, set()).add(b)
@@ -47,8 +83,8 @@ def build_redundancy_graph(pairs: pd.DataFrame) -> Dict[str, Set[str]]:
     return graph
 
 
-def find_connected_components(graph: Dict[str, Set[str]]) -> List[Set[str]]:
-    visited: Set[str] = set()
+def find_connected_components(graph: dict[str, set[str]]) -> list[set[str]]:
+    visited: set[str] = set()
     components = []
     for node in graph:
         if node in visited:
@@ -65,7 +101,7 @@ def find_connected_components(graph: Dict[str, Set[str]]) -> List[Set[str]]:
     return components
 
 
-def choose_representative(group: Set[str], degrees: Dict[str, int]) -> str:
+def choose_representative(group: set[str], degrees: dict[str, int]) -> str:
     members = sorted(group, key=lambda x: (-degrees.get(x, 0), x))
     return members[0]
 
@@ -82,8 +118,8 @@ def prune_from_correlation_stats(
     all_descs = set(stats_df["var_a"]) | set(stats_df["var_b"])
 
     groups_info = []
-    representatives: Set[str] = set()
-    removed: Set[str] = set()
+    representatives: set[str] = set()
+    removed: set[str] = set()
 
     for gid, comp in enumerate(comps, 1):
         rep = next(iter(comp)) if len(comp) == 1 else choose_representative(comp, degrees)
@@ -92,7 +128,7 @@ def prune_from_correlation_stats(
         removed.update(others)
         groups_info.append({
             "group_id":       gid,
-            "members":        sorted(list(comp)),
+            "members":        sorted(comp),
             "representative": rep,
             "size":           len(comp),
         })
@@ -101,17 +137,17 @@ def prune_from_correlation_stats(
     representatives.update(all_descs - set(graph.keys()))
 
     selected = sorted(representatives)
-    removed = sorted(removed)
+    removed_features = sorted(removed)
 
     return {
         "threshold": threshold,
         "n_all_descriptors": len(all_descs),
         "n_selected": len(selected),
-        "n_removed": len(removed),
+        "n_removed": len(removed_features),
         "n_redundant_pairs": len(pairs),
         "n_redundancy_groups": len(comps),
         "selected_features": selected,
-        "removed_features": removed,
+        "removed_features": removed_features,
         "groups": groups_info,
         "redundant_pairs": pairs.to_dict(orient="records"),
     }
@@ -136,10 +172,25 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
         print("  Run base stats first: python -m hddflyzer.chem.stats base <tag>")
         return False
 
-    stats_df = pd.read_csv(stats_path)
-    required = {"var_a", "var_b", "pearson_r", "spearman_r"}
-    if not required.issubset(stats_df.columns):
-        print(f"[ERROR] Missing columns in {STATS_FILENAME}: {required - set(stats_df.columns)}")
+    root = Path(get_dataset_path(tag))
+    try:
+        table, matrix = _load_features_with_identity(tag)
+        correlation_metadata = _validate_derived(root, "base", matrix)
+        parent_hashes = _derived_parent_hashes(root, "pruning")
+    except (OSError, ValueError) as exc:
+        print(f"[ERROR] {exc}")
+        return False
+    try:
+        stats_df = pd.read_csv(stats_path)
+        _validate_complete_correlation_artifact(stats_df, correlation_metadata)
+    except (OSError, TypeError, ValueError) as exc:
+        print(f"[ERROR] Correlation artifact is not consumable: {exc}")
+        return False
+
+    if not (set(stats_df["var_a"]) | set(stats_df["var_b"])).issubset(
+        set(table.columns) - {"SMILES", "identifier"}
+    ):
+        print("[ERROR] Statistics contain descriptors absent from the current matrix.")
         return False
 
     print(f"[INFO] Tag: {tag} | Threshold: |r| >= {threshold:.2f}")
@@ -151,6 +202,12 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
 
     print(f"[INFO] Redundant pairs: {summary['n_redundant_pairs']}")
     print(f"[INFO] Redundancy groups: {summary['n_redundancy_groups']}")
+
+    try:
+        _require_same_parent(root, "pruning", matrix, parent_hashes)
+    except (OSError, ValueError) as exc:
+        print(f"[ERROR] {exc}")
+        return False
 
     output_dir = get_path("feature_pruning", tag)
     os.makedirs(output_dir, exist_ok=True)
@@ -164,16 +221,15 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
     if os.path.exists(legacy_summary):
         os.remove(legacy_summary)
     metadata_path = os.path.join(output_dir, "pruning_metadata.json")
-    with open(metadata_path, "w", encoding="utf-8") as f:
-        json.dump(summary, f, ensure_ascii=False, indent=2)
-
     with open(os.path.join(output_dir, "selected_features.txt"), "w", encoding="utf-8") as f:
         f.write("SELECTED FEATURES (non-pruned)\n")
         f.write("=" * 50 + "\n\n")
         f.write(f"Tag: {tag}\nThreshold: |r| >= {threshold:.2f}\n")
         f.write(f"Total: {summary['n_selected']}\n\n")
-        for feat in summary["selected_features"]:
-            f.write(f"{feat}\n")
+        f.writelines(f"{feat}\n" for feat in summary["selected_features"])
+    summary.update(_derived_provenance(root, "pruning", matrix, parent_hashes=parent_hashes))
+    with open(metadata_path, "w", encoding="utf-8") as f:
+        json.dump(summary, f, ensure_ascii=False, indent=2)
     update_manifest(
         tag,
         "chem.pruning",
@@ -182,10 +238,11 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
             "threshold": threshold,
             "n_selected": summary["n_selected"],
             "n_removed": summary["n_removed"],
+            "source_matrix": matrix,
         },
     )
 
-    print(f"\n[SUMMARY]")
+    print("\n[SUMMARY]")
     print(f"  All descriptors : {summary['n_all_descriptors']}")
     print(f"  Selected        : {summary['n_selected']}")
     print(f"  Removed         : {summary['n_removed']}")

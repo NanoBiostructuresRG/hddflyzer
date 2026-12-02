@@ -24,11 +24,11 @@ import matplotlib.pyplot as plt
 
 from hddflyzer.config import get_path
 from hddflyzer.io import resolve_features_csv
+from hddflyzer.io.readers import read_feature_path, validate_feature_path
 from hddflyzer.results import KIND_DESCRIPTOR_TABLE, LoadedArtifact
+from hddflyzer.utils.naming import sanitize_tag
 from hddflyzer.viz.colors import TAG_COLORS
 from hddflyzer.viz.inputs import VizInputs
-from hddflyzer.utils.naming import sanitize_tag
-
 
 HDDF_PAIRS = [
     ("Pharma_Complexity", "Synthetic_Accessibility"),
@@ -53,16 +53,25 @@ def _resolve_hddf_source(source) -> tuple[str, str | None, pd.DataFrame | None]:
                 "HDDF scatter plots."
             )
         if not isinstance(source.data, pd.DataFrame):
-            raise ValueError(
+            raise ValueError(  # noqa: TRY004
                 "LoadedArtifact data must be a pandas DataFrame for "
                 "HDDF scatter plots."
             )
-        return source.artifact.path.parent.parent.parent.name, None, source.data.copy()
+        path = source.artifact.path
+        if path.parent.parts[-2:] != ("features", "full") or path.name not in ("features.csv", "features.pkl"):
+            raise ValueError("HDDF scatter plots require a canonical intrinsic descriptor matrix")
+        if path.name == "features.pkl":
+            validate_feature_path(path)
+        current = read_feature_path(path.with_name("features.csv"))
+        try:
+            pd.testing.assert_frame_equal(source.data, current, check_dtype=False, check_exact=True)
+        except AssertionError as exc:
+            raise ValueError("LoadedArtifact no longer matches the current descriptor matrix") from exc
+        return path.parent.parent.parent.name, None, current
 
     if isinstance(source, VizInputs):
         for path in source.paths:
-            parts = {part.lower() for part in path.parts}
-            if path.suffix.lower() == ".csv" and "features" in parts:
+            if path == source.root / "features" / "full" / "features.csv":
                 return source.root.name, str(path), None
         raise FileNotFoundError(
             "VizInputs does not contain a features CSV for HDDF scatter plots."
@@ -96,16 +105,19 @@ def plot_hddf_scatters(source) -> bool:
     """
     try:
         tag, input_file, loaded_df = _resolve_hddf_source(source)
+        if loaded_df is not None:
+            df = loaded_df
+        else:
+            assert input_file is not None
+            df = read_feature_path(input_file)
     except (FileNotFoundError, ValueError) as e:
         print(f"[ERROR] {e}")
         return False
 
-    df = loaded_df if loaded_df is not None else pd.read_csv(input_file)
-
     for col in df.columns:
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    all_cols = sorted(set(c for pair in HDDF_PAIRS for c in pair))
+    all_cols = sorted({c for pair in HDDF_PAIRS for c in pair})
     present = [c for c in all_cols if c in df.columns]
     df = df.dropna(subset=present)
 

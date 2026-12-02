@@ -16,24 +16,26 @@ Usage
     python -m hddflyzer.dimred.pca <tag>
 """
 
+import json
 import os
 import sys
-import json
+
 import numpy as np
 import pandas as pd
+from scipy.stats import pearsonr
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
-from scipy.stats import pearsonr
 
 from hddflyzer.config import get_path
-from hddflyzer.io import resolve_features_csv
-from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.io import update_manifest
+from hddflyzer.dimred.pca_utils import coerce_numeric
+from hddflyzer.io import load_features_table, update_manifest
 from hddflyzer.utils.descriptors import (
     categorize_descriptors,
     get_zero_variance_descriptors,
 )
-from hddflyzer.dimred.pca_utils import coerce_numeric
+from hddflyzer.utils.naming import sanitize_tag
+
+PCA_COLOR_COLUMNS = ("QED", "Desirability_Profile")
 
 
 # ============================================================
@@ -115,7 +117,11 @@ def compute_pca(
         df,
         exclude_columns=["SMILES", "identifier", "row_id"],
     )
-    cats = categorize_descriptors(df.columns.tolist(), zero_vars)
+    try:
+        cats = categorize_descriptors(df.columns.tolist(), zero_vars, require_complete=True)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}")
+        return False
 
     hddf_cols  = cats["hddf"]
     base_valid = [c for c in cats["all_base"] if c not in zero_vars]
@@ -128,8 +134,7 @@ def compute_pca(
         return False
 
     # Common index — no NaNs in BASE + HDDF + color variables
-    color_cols = ["QED", "Desirability_Profile"]
-    must_have  = sorted(set(base_valid + hddf_cols + color_cols))
+    must_have = sorted(set(base_valid + hddf_cols + list(PCA_COLOR_COLUMNS)))
     idx = df[must_have].dropna().index
 
     if len(idx) < 2:
@@ -189,7 +194,7 @@ def compute_pca(
     # Save metadata
     meta = {
         "tag":        tag,
-        "n_samples":  int(len(idx)),
+        "n_samples":  len(idx),
         "input_table": "features/full/features.csv",
         "preprocessing": {
             "numeric_coercion": True,
@@ -245,7 +250,7 @@ def compute_pca(
         json.dump(meta, f, ensure_ascii=False, indent=2)
     update_manifest(tag, "dimred.pca", [coords_path, meta_path], meta)
 
-    print(f"[OK] PCA complete.")
+    print("[OK] PCA complete.")
     print(f"     Coordinates : {coords_path}")
     print(f"     Metadata    : {meta_path}")
     print(f"     BASE EVR    : {[round(float(v), 3) for v in pca_base.explained_variance_ratio_]}")
@@ -266,12 +271,11 @@ def run(tag: str) -> bool:
     Writes : results/{tag}/dimred/pca/
     """
     try:
-        input_file = resolve_features_csv(tag)
+        df, _ = load_features_table(tag)
     except FileNotFoundError as e:
         print(f"[ERROR] {e}")
         return False
 
-    df = pd.read_csv(input_file)
     return compute_pca(df, tag, output_dir=get_path("pca", tag))
 
 

@@ -2,7 +2,7 @@
 
 """Public API tests for hddflyzer.science."""
 
-import hddflyzer.science as science
+from hddflyzer import science
 
 
 def test_science_public_exports_are_explicit_and_complete():

@@ -7,7 +7,8 @@ import os
 
 import pytest
 
-import hddflyzer.cli as cli
+from hddflyzer import cli
+from hddflyzer.chem.descriptors import ProfileStatus, make_custom_profile
 from hddflyzer.config import get_dataset_path, settings
 from hddflyzer.io import update_manifest
 from hddflyzer.pipeline.contracts import PipelineContext, StageResult
@@ -32,6 +33,10 @@ def _workflow_run():
             "workflow_contract": {},
         },
     )
+
+
+def _explicit_profile():
+    return make_custom_profile(["MW"], status=ProfileStatus.EXECUTABLE)
 
 
 def test_workflow_execution_ok_when_all_stages_succeed():
@@ -162,13 +167,91 @@ def test_run_pipeline_executes_selected_stages(monkeypatch):
     results = run_pipeline(
         " ao/cd ",
         stage_names=["chem.features"],
+        profile=_explicit_profile(),
     )
 
     assert [r.name for r in results] == ["chem.features"]
     assert calls == [("chem.features", "ao_cd")]
 
 
-def test_run_pipeline_executes_multiple_selected_stages_in_pipeline_order(
+def test_pipeline_requires_profile_before_intrinsic_stage_side_effects(monkeypatch):
+    calls = []
+
+    class DummyStage:
+        name = "chem.features"
+
+        def run(self, context):
+            calls.append(self.name)
+            return StageResult(self.name, True)
+
+    monkeypatch.setattr(
+        "hddflyzer.pipeline.orchestrator.default_stages",
+        lambda **kwargs: [DummyStage()],
+    )
+    with pytest.raises(ValueError, match="explicit descriptor configuration"):
+        run_pipeline("aocd", stage_names=["chem.features"])
+    assert calls == []
+
+
+def test_pipeline_unrelated_stage_does_not_require_profile(monkeypatch):
+    calls = []
+
+    class DummyStage:
+        name = "data.prepare"
+
+        def run(self, context):
+            calls.append(context.profile)
+            return StageResult(self.name, True)
+
+    monkeypatch.setattr(
+        "hddflyzer.pipeline.orchestrator.default_stages",
+        lambda **kwargs: [DummyStage()],
+    )
+    assert run_pipeline("aocd", stage_names=["data.prepare"])[0].ok
+    assert calls == [None]
+
+
+def test_pipeline_propagates_same_profile_object_to_feature_stage(monkeypatch):
+    profile = _explicit_profile()
+    seen = []
+
+    class DummyStage:
+        name = "chem.features"
+
+        def run(self, context):
+            seen.append(context.profile)
+            return StageResult(self.name, True)
+
+    monkeypatch.setattr(
+        "hddflyzer.pipeline.orchestrator.default_stages",
+        lambda **kwargs: [DummyStage()],
+    )
+    run_pipeline("aocd", stage_names=["chem.features"], profile=profile)
+    assert seen == [profile]
+
+
+def test_pipeline_rejects_fixed_hddf_stage_before_side_effects(monkeypatch):
+    calls = []
+
+    class DummyStage:
+        def __init__(self, name):
+            self.name = name
+
+        def run(self, context):
+            calls.append(self.name)
+            return StageResult(self.name, True)
+
+    monkeypatch.setattr(
+        "hddflyzer.pipeline.orchestrator.default_stages",
+        lambda **kwargs: [DummyStage("data.prepare"), DummyStage("chem.features"),
+                          DummyStage("chem.stats.hddf")],
+    )
+    with pytest.raises(ValueError, match="chem.stats.hddf"):
+        run_pipeline("aocd", profile=_explicit_profile())
+    assert calls == []
+
+
+def test_run_pipeline_rejects_reversed_feature_dependency(
     monkeypatch,
 ):
     calls = []
@@ -189,14 +272,17 @@ def test_run_pipeline_executes_multiple_selected_stages_in_pipeline_order(
             DummyStage("dimred.pca"),
         ],
     )
-
-    results = run_pipeline(
-        "aocd",
-        stage_names=["dimred.pca", "chem.features"],
+    monkeypatch.setattr(
+        "hddflyzer.io.validate_features_artifacts", lambda tag: {},
     )
 
-    assert [r.name for r in results] == ["chem.features", "dimred.pca"]
-    assert calls == ["chem.features", "dimred.pca"]
+    with pytest.raises(ValueError, match="chem.features must precede dimred.pca"):
+        run_pipeline(
+            "aocd",
+            stage_names=["dimred.pca", "chem.features"],
+            profile=_explicit_profile(),
+        )
+    assert calls == []
 
 
 def test_run_pipeline_stops_on_failure(monkeypatch):
@@ -304,6 +390,8 @@ def test_run_workflow_delegates_and_returns_workflow_run(monkeypatch):
         "include_dimred": False,
         "save_pickle": True,
         "continue_on_error": False,
+        "profile": None,
+        "profile_file": None,
     }
 
 
@@ -378,6 +466,8 @@ def test_execute_workflow_delegates_and_returns_execution(monkeypatch):
         "include_dimred": False,
         "save_pickle": True,
         "continue_on_error": True,
+        "profile": None,
+        "profile_file": None,
     }
 
 
@@ -440,6 +530,8 @@ def test_cli_pipeline_run_delegates_to_execute_workflow(monkeypatch, tmp_path, c
         "include_dimred": False,
         "save_pickle": True,
         "continue_on_error": True,
+        "profile": None,
+        "profile_file": None,
     }
 
     output = capsys.readouterr().out
@@ -548,3 +640,144 @@ def test_cli_pipeline_run_rejects_incomplete_option():
         cli._pipeline(["run", "aocd", "--stages"])
 
     assert exc.value.code == 1
+
+
+@pytest.fixture
+def recorded_pipeline(monkeypatch, tmp_path):
+    """Use real stage definitions while recording execution without network or I/O."""
+    calls = []
+    root = tmp_path / "results"
+    monkeypatch.setattr(settings, "RESULTS_DIR", str(root))
+
+    def record(stage, context):
+        calls.append(stage.name)
+        return StageResult(stage.name, True)
+
+    monkeypatch.setattr(FunctionStage, "run", record)
+    monkeypatch.setattr("hddflyzer.io.validate_features_artifacts", lambda tag: {
+        "descriptor_columns": ["MW", "RingCount"],
+    })
+    return calls, root
+
+
+@pytest.mark.parametrize("names", [
+    ["chem.tanimoto", "annotate.npc"],
+    ["chem.sample", "chem.features"],
+    ["chem.features", "chem.sample"],
+    ["data.prepare", "chem.features", "chem.curate_features"],
+])
+def test_explicit_compatible_order_preserved(recorded_pipeline, names):
+    calls, root = recorded_pipeline
+    profile = _explicit_profile() if "chem.features" in names else None
+    results = run_pipeline("aocd", stage_names=iter(names), profile=profile)
+    assert calls == names
+    assert [result.name for result in results] == names
+    assert not root.exists()
+
+
+@pytest.mark.parametrize("names,producer,consumer", [
+    (["annotate.npc", "data.prepare"], "data.prepare", "annotate.npc"),
+    (["chem.sample", "chem.tanimoto"], "chem.tanimoto", "chem.sample"),
+    (["chem.features", "data.prepare"], "data.prepare", "chem.features"),
+    (["chem.curate_features", "chem.features"], "chem.features", "chem.curate_features"),
+    (["chem.pruning", "chem.stats.base"], "chem.stats.base", "chem.pruning"),
+    (["dimred.tsne.pruning", "chem.pruning"], "chem.pruning", "dimred.tsne.pruning"),
+    (["dimred.umap.pruning", "chem.stats.base"], "chem.stats.base", "dimred.umap.pruning"),
+    (["dimred.tsne.tanimoto", "annotate.npc"], "annotate.npc", "dimred.tsne.tanimoto"),
+    (["dimred.umap.tanimoto", "chem.tanimoto"], "chem.tanimoto", "dimred.umap.tanimoto"),
+    (["dimred.umap.features", "data.prepare"], "data.prepare", "dimred.umap.features"),
+])
+def test_inverted_dependencies_rejected_before_any_stage(recorded_pipeline, names, producer, consumer):
+    calls, root = recorded_pipeline
+    profile = _explicit_profile() if "chem.features" in names else None
+    with pytest.raises(ValueError) as exc:
+        run_pipeline("aocd", stage_names=names, profile=profile, continue_on_error=True)
+    assert f"{producer} must precede {consumer}" in str(exc.value)
+    assert calls == []
+    assert not root.exists()
+
+
+@pytest.mark.parametrize("names,match", [
+    ([], "empty"),
+    ((), "empty"),
+    (iter(()), "empty"),
+    (["annotate.npc", "annotate.npc"], "duplicate"),
+    ([""], "nonempty strings"),
+    ([None], "nonempty strings"),
+    ("annotate.npc", "ordered iterable"),
+    ({"annotate.npc", "chem.tanimoto"}, "ordered iterable"),
+    (["annotate.npc", "missing.stage"], "missing.stage"),
+])
+def test_explicit_invalid_plan_never_falls_back_to_default(recorded_pipeline, names, match):
+    calls, root = recorded_pipeline
+    with pytest.raises(ValueError, match=match):
+        run_pipeline("aocd", stage_names=names, profile=None)
+    assert calls == []
+    assert not root.exists()
+
+
+@pytest.mark.parametrize("names,options", [
+    (["annotate.npc", "chem.sample"], {"include_sample": False}),
+    (["annotate.npc", "dimred.umap.features"], {"include_dimred": False}),
+])
+def test_disabled_explicit_stage_rejected(recorded_pipeline, names, options):
+    calls, root = recorded_pipeline
+    with pytest.raises(ValueError, match=names[-1]):
+        run_pipeline("aocd", stage_names=names, **options)
+    assert calls == []
+    assert not root.exists()
+
+
+def test_cli_preserves_explicit_order(recorded_pipeline):
+    calls, root = recorded_pipeline
+    cli._pipeline(["run", "aocd", "--stages", "chem.tanimoto,annotate.npc"])
+    assert calls == ["chem.tanimoto", "annotate.npc"]
+    assert not root.exists()
+
+
+@pytest.mark.parametrize("args", [
+    ["--stages", ""],
+    ["--stages", "annotate.npc,,chem.tanimoto"],
+    ["--stages", "annotate.npc,"],
+    ["--stages", "annotate.npc", "--stages", "chem.tanimoto"],
+])
+def test_cli_rejects_ambiguous_stage_options_before_execution(recorded_pipeline, args):
+    calls, root = recorded_pipeline
+    with pytest.raises(SystemExit) as exc:
+        cli._pipeline(["run", "aocd", *args])
+    assert exc.value.code == 1
+    assert calls == []
+    assert not root.exists()
+
+
+@pytest.mark.parametrize("stage,columns,match", [
+    ("dimred.pca", {"MW", "RingCount", "QED"}, "Desirability_Profile"),
+    ("dimred.pca", {"MW", "QED", "Desirability_Profile"}, "at least 2 BASE"),
+    ("dimred.tsne.features", {"MW", "ExactMolWt"}, "unclassified descriptors: ExactMolWt"),
+    ("dimred.umap.features", {"MW", "ExactMolWt"}, "unclassified descriptors: ExactMolWt"),
+])
+def test_consumer_column_contract_rejects_insufficient_schema(stage, columns, match):
+    from hddflyzer.pipeline.orchestrator import _validate_stage_compatibility
+
+    with pytest.raises(ValueError, match=match):
+        _validate_stage_compatibility([stage], columns)
+
+
+def test_consumer_column_contract_accepts_sufficient_historical_schema():
+    from hddflyzer.chem.stats import HDDF_COLUMNS
+    from hddflyzer.config import load_descriptor_config
+    from hddflyzer.pipeline.orchestrator import _validate_stage_compatibility
+
+    base, _ = load_descriptor_config()
+    _validate_stage_compatibility(
+        ["chem.stats.base", "chem.stats.hddf", "dimred.pca", "dimred.tsne.features",
+         "dimred.umap.features", "dimred.tsne.pruning", "dimred.umap.pruning"],
+        set(base) | set(HDDF_COLUMNS),
+    )
+
+
+@pytest.mark.parametrize("stage", ["dimred.pca", "dimred.tsne.features", "dimred.umap.features"])
+def test_r14_pipeline_rejects_unclassified_even_with_sufficient_historical_columns(stage):
+    from hddflyzer.pipeline.orchestrator import _validate_stage_compatibility
+    with pytest.raises(ValueError, match="unclassified descriptors: ExactMolWt"):
+        _validate_stage_compatibility([stage], {"MW", "RingCount", "QED", "Desirability_Profile", "ExactMolWt"})

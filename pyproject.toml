@@ -123,6 +123,12 @@ exclude = [
     "*.pkl",
 ]
 
+[tool.hatch.build.targets.sdist.force-include]
+"tests/data/descriptor_regression.json" = "tests/data/descriptor_regression.json"
+"tests/descriptor_regression.py" = "tests/descriptor_regression.py"
+"tests/test_descriptor_regression.py" = "tests/test_descriptor_regression.py"
+"tools/generate_descriptor_diagnostic.py" = "tools/generate_descriptor_diagnostic.py"
+
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -22,32 +22,39 @@ Usage
     python -m hddflyzer.dimred.tsne pruning aocd
 """
 
+import json
 import os
 import sys
-import json
 from importlib import metadata as importlib_metadata
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import sklearn
 from sklearn.manifold import TSNE
 from sklearn.preprocessing import StandardScaler
-from typing import List, Optional
 
-from hddflyzer.config import get_path
-from hddflyzer.utils.naming import sanitize_tag
-from hddflyzer.utils.descriptors import (
-    categorize_descriptors,
-    get_zero_variance_descriptors,
-)
+from hddflyzer.config import get_dataset_path, get_path
 from hddflyzer.io import (
     EXCLUDED_SIMILARITY_FEATURES,
     align_tanimoto_with_npclassifier,
     load_features_table,
     load_npclassifier_success,
-    load_selected_features,
     load_tanimoto,
     update_manifest,
 )
+from hddflyzer.io.readers import (
+    _derived_parent_hashes,
+    _derived_provenance,
+    _load_current_selection,
+    _load_features_with_identity,
+    _require_same_parent,
+)
+from hddflyzer.utils.descriptors import (
+    categorize_descriptors,
+    get_zero_variance_descriptors,
+)
+from hddflyzer.utils.naming import sanitize_tag
 
 TSNE_RANDOM_STATE = 42
 TSNE_MAX_ITER = 1000
@@ -96,7 +103,7 @@ def _run_tsne(
     return tsne.fit_transform(X)
 
 
-def _package_version(package: str) -> Optional[str]:
+def _package_version(package: str) -> str | None:
     """Return installed package version without importing heavy optional modules."""
     try:
         return importlib_metadata.version(package)
@@ -137,7 +144,7 @@ def _tsne_parameters(
     }
 
 
-def _tsne_interpretation(perplexities_requested: List[int], capped: List[int]) -> dict:
+def _tsne_interpretation(perplexities_requested: list[int], capped: list[int]) -> dict:
     """Return reusable metadata explaining how to interpret t-SNE outputs."""
     return {
         "reproducibility": (
@@ -163,7 +170,7 @@ def _tsne_interpretation(perplexities_requested: List[int], capped: List[int]) -
 
 def _add_tsne_outlier_columns(
     coords_data: dict,
-    perplexities_requested: List[int],
+    perplexities_requested: list[int],
     z_threshold: float = 3.0,
 ) -> dict:
     """
@@ -341,7 +348,7 @@ def run_tanimoto(
 
 def run_features(
     tag: str,
-    perplexities: List[int] = None,
+    perplexities: list[int] | None = None,
     seed: int = TSNE_RANDOM_STATE,
     min_samples: int = 10,
 ) -> bool:
@@ -361,7 +368,6 @@ def run_features(
         perplexities = [5, 15, 30, 50, 100]
 
     out_dir = get_path("tsne", tag, "features")
-    os.makedirs(out_dir, exist_ok=True)
 
     try:
         df = _load_features_dataset(tag)
@@ -374,7 +380,11 @@ def run_features(
         df.select_dtypes(include=[np.number])
           .replace([np.inf, -np.inf], np.nan)
     )
-    cats = categorize_descriptors(df.columns.tolist(), zero_vars)
+    try:
+        cats = categorize_descriptors(df.columns.tolist(), zero_vars, require_complete=True)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}")
+        return False
     all_desc = cats["all_base"] + cats["hddf"]
     all_desc = [c for c in all_desc if c in df.columns]
 
@@ -432,6 +442,7 @@ def run_features(
     coords_path = os.path.join(out_dir, f"tsne_features_coordinates{suffix}.csv")
     meta_path   = os.path.join(out_dir, f"tsne_features_metadata{suffix}.json")
 
+    os.makedirs(out_dir, exist_ok=True)
     coords_df.to_csv(coords_path, index=False)
 
     meta = {
@@ -446,7 +457,7 @@ def run_features(
         },
         "preprocessing": {
             "zero_variance_removed": zero_vars,
-            "samples_after_nan_removal": int(len(idx)),
+            "samples_after_nan_removal": len(idx),
             "scaling": "StandardScaler",
         },
         "tsne_parameters": _tsne_parameters(unique_p, seed, "euclidean"),
@@ -458,7 +469,7 @@ def run_features(
         json.dump(meta, f, ensure_ascii=False, indent=2)
     update_manifest(tag, "dimred.tsne.features", [coords_path, meta_path], meta)
 
-    print(f"[OK] t-SNE (features) complete.")
+    print("[OK] t-SNE (features) complete.")
     print(f"     Coordinates : {coords_path}")
     print(f"     Metadata    : {meta_path}")
     return True
@@ -470,7 +481,7 @@ def run_features(
 
 def run_pruning(
     tag: str,
-    perplexities: List[int] = None,
+    perplexities: list[int] | None = None,
     seed: int = TSNE_RANDOM_STATE,
     min_samples: int = 10,
     outlier_z_threshold: float = 3.0,
@@ -492,16 +503,15 @@ def run_pruning(
         perplexities = [5, 15, 30, 50, 100]
 
     out_dir = get_path("tsne", tag, "pruning")
-    os.makedirs(out_dir, exist_ok=True)
-
+    root = Path(get_dataset_path(tag))
     try:
-        df = _load_features_dataset(tag)
-        selected = load_selected_features(tag, excluded=EXCLUDED_SIMILARITY_FEATURES)
-    except FileNotFoundError as e:
+        df, matrix = _load_features_with_identity(tag)
+        selected = _load_current_selection(tag, df, matrix, EXCLUDED_SIMILARITY_FEATURES)
+        parent_hashes = _derived_parent_hashes(root, "tsne")
+    except (OSError, ValueError) as e:
         print(f"[ERROR] {e}")
         return False
 
-    selected = [c for c in selected if c in df.columns]
     if len(selected) < 2:
         print(f"[ERROR] Too few selected features present in dataset ({len(selected)}).")
         return False
@@ -563,6 +573,12 @@ def run_pruning(
 
     coords_path = os.path.join(out_dir, "tsne_pruning_coordinates.csv")
     meta_path = os.path.join(out_dir, "tsne_pruning_metadata.json")
+    try:
+        _require_same_parent(root, "tsne", matrix, parent_hashes)
+    except (OSError, ValueError) as exc:
+        print(f"[ERROR] {exc}")
+        return False
+    os.makedirs(out_dir, exist_ok=True)
     pd.DataFrame(coords_data).to_csv(coords_path, index=False)
 
     meta = {
@@ -599,6 +615,7 @@ def run_pruning(
         },
         "timestamp": pd.Timestamp.now().isoformat(),
     }
+    meta.update(_derived_provenance(root, "tsne", matrix, parent_hashes=parent_hashes))
     with open(meta_path, "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
     update_manifest(tag, "dimred.tsne.pruning", [coords_path, meta_path], meta)

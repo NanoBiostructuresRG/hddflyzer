@@ -3,7 +3,6 @@
 """Shared helpers for PCA workflows."""
 
 import re
-from typing import List
 
 import pandas as pd
 
@@ -17,7 +16,7 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def normalize_column_list(columns: List[str]) -> List[str]:
+def normalize_column_list(columns: list[str]) -> list[str]:
     """Normalize a list of column names in the same way as normalize_columns."""
     return [re.sub(r"\s+", " ", c).strip().lower() for c in columns]
 
@@ -30,7 +29,7 @@ def coerce_numeric(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def intersect_columns(a: List[str], b: List[str]) -> List[str]:
+def intersect_columns(a: list[str], b: list[str]) -> list[str]:
     """Return sorted intersection between two column-name lists."""
     return sorted(set(a) & set(b))
 
