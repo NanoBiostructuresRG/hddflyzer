@@ -19,6 +19,10 @@ from pathlib import Path
 
 import pandas as pd
 
+from hddflyzer.chem.stats import (
+    CorrelationValidationError,
+    _validate_complete_pair_table,
+)
 from hddflyzer.config import get_dataset_path, get_path
 from hddflyzer.io import update_manifest
 from hddflyzer.io.readers import (
@@ -32,6 +36,30 @@ from hddflyzer.utils.naming import sanitize_tag
 
 DEFAULT_THRESHOLD = 0.80
 STATS_FILENAME    = "base_correlation_stats.csv"
+
+
+class CorrelationArtifactValidationError(ValueError):
+    """Raised when a correlation artifact is incomplete or inconsistent."""
+
+
+def _validate_complete_correlation_artifact(
+    stats_df: pd.DataFrame,
+    document: dict[str, object],
+) -> None:
+    """Require a complete, finite row for every eligible descriptor pair."""
+    meta_object = document.get("meta")
+    if not isinstance(meta_object, dict):
+        raise CorrelationArtifactValidationError(
+            "Correlation metadata has no pair-completeness record"
+        )
+    try:
+        _validate_complete_pair_table(stats_df, meta_object)
+    except CorrelationValidationError as exc:
+        raise CorrelationArtifactValidationError(str(exc)) from exc
+    if meta_object.get("square_matrices_complete") is not True:
+        raise CorrelationArtifactValidationError(
+            "Correlation artifact reports incomplete square matrices"
+        )
 
 
 # ============================================================
@@ -147,15 +175,16 @@ def run(tag: str, threshold: float = DEFAULT_THRESHOLD) -> bool:
     root = Path(get_dataset_path(tag))
     try:
         table, matrix = _load_features_with_identity(tag)
-        _validate_derived(root, "base", matrix)
+        correlation_metadata = _validate_derived(root, "base", matrix)
         parent_hashes = _derived_parent_hashes(root, "pruning")
     except (OSError, ValueError) as exc:
         print(f"[ERROR] {exc}")
         return False
-    stats_df = pd.read_csv(stats_path)
-    required = {"var_a", "var_b", "pearson_r", "spearman_r"}
-    if not required.issubset(stats_df.columns):
-        print(f"[ERROR] Missing columns in {STATS_FILENAME}: {required - set(stats_df.columns)}")
+    try:
+        stats_df = pd.read_csv(stats_path)
+        _validate_complete_correlation_artifact(stats_df, correlation_metadata)
+    except (OSError, TypeError, ValueError) as exc:
+        print(f"[ERROR] Correlation artifact is not consumable: {exc}")
         return False
 
     if not (set(stats_df["var_a"]) | set(stats_df["var_b"])).issubset(
