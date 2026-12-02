@@ -15,15 +15,28 @@ Usage
     python -m hddflyzer.chem.feature_engineering reference aocd --reference rosiglitazone
 """
 
+import hashlib
 import json
+import math
 import os
+import shutil
 import sys
+import tempfile
 import warnings
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
 
 import pandas as pd
 from rdkit import Chem, RDLogger, rdBase
-from rdkit.Chem import DataStructs, MACCSkeys, rdFingerprintGenerator, rdFMCS
-from rdkit.Chem.AtomPairs import Pairs, Torsions
+from rdkit.Chem import (
+    DataStructs,
+    MACCSkeys,
+    rdFingerprintGenerator,
+    rdFMCS,
+    rdMolDescriptors,
+)
 
 from hddflyzer.chem.reference_catalog import (
     REFERENCE_MOLECULES,
@@ -56,6 +69,81 @@ FINGERPRINT_PARAMETERS = {
 }
 
 REFERENCE_FLOAT_DECIMALS = 6
+
+FINGERPRINT_COLUMNS = (
+    "morgan_tanimoto",
+    "featmorgan_tanimoto",
+    "atompair_tanimoto",
+    "rdk_tanimoto",
+    "torsion_tanimoto",
+    "layered_tanimoto",
+    "maccs_tanimoto",
+)
+MCS_COLUMNS = ("mcs_size", "mcs_tanimoto", "mcs_overlap")
+REFERENCE_IDENTITY_COLUMNS = (
+    "molecule_identifier",
+    "molecule_smiles",
+    "reference_name",
+    "reference_smiles",
+)
+REFERENCE_SUPPORT_COLUMNS = ("size_A", "size_B")
+REFERENCE_OUTPUT_COLUMNS = (
+    *REFERENCE_IDENTITY_COLUMNS,
+    *FINGERPRINT_COLUMNS,
+    *REFERENCE_SUPPORT_COLUMNS,
+    *MCS_COLUMNS,
+)
+_PROVIDER_EXCEPTIONS = (
+    AttributeError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    OverflowError,
+)
+
+
+class ReferenceFeatureError(RuntimeError):
+    """Base class for explicit reference-feature failures."""
+
+
+class InvalidMolecularInputError(ReferenceFeatureError):
+    """Raised when a molecular input is empty, invalid, or atomless."""
+
+
+class FingerprintCalculationError(ReferenceFeatureError):
+    """Raised when one fingerprint similarity cannot be calculated."""
+
+    def __init__(self, feature: str, implementation: str, detail: str):
+        self.feature = feature
+        self.implementation = implementation
+        self.detail = detail
+        super().__init__(f"{feature} via {implementation} failed: {detail}")
+
+
+class MCSCalculationError(ReferenceFeatureError):
+    """Raised when a complete, internally consistent MCS is unavailable."""
+
+
+class ReferenceFeatureValidationError(ReferenceFeatureError):
+    """Raised when a reference-feature artifact violates its contract."""
+
+
+class ReferenceFeaturePublicationError(ReferenceFeatureError):
+    """Raised when reference-feature promotion fails or rollback is incomplete."""
+
+
+@dataclass(frozen=True)
+class _FingerprintCalculation:
+    values: dict[str, float]
+    implementations: dict[str, str]
+    fallback_reasons: dict[str, str]
+
+
+@dataclass(frozen=True)
+class _MCSCalculation:
+    values: dict[str, int | float]
+    implementation: str
+    status: str
 
 
 # ============================================================
@@ -101,130 +189,351 @@ def calculate_molecular_descriptors(
 # FINGERPRINT SIMILARITIES
 # ============================================================
 
-def calculate_fingerprint_similarities(smiles1: str, smiles2: str) -> dict[str, float]:
-    """
-    Calculate 7 Tanimoto fingerprint similarities between two molecules.
-    Returns zeros for any type that fails.
-    """
-    _zero = {f"{fp}_tanimoto": 0.0
-             for fp in ["morgan", "featmorgan", "atompair",
-                        "rdk", "torsion", "layered", "maccs"]}
+def _parse_molecular_input(smiles: object, role: str):
+    """Return one nonempty RDKit molecule or raise a typed input failure."""
 
-    mol1 = Chem.MolFromSmiles(smiles1)
-    mol2 = Chem.MolFromSmiles(smiles2)
-    if mol1 is None or mol2 is None:
-        return _zero
+    if not isinstance(smiles, str) or not smiles.strip():
+        raise InvalidMolecularInputError(
+            f"{role} SMILES must be a nonempty string"
+        )
+    try:
+        molecule = Chem.MolFromSmiles(smiles)
+    except _PROVIDER_EXCEPTIONS as exc:
+        raise InvalidMolecularInputError(
+            f"{role} SMILES parsing failed: {type(exc).__name__}: {exc}"
+        ) from exc
+    if molecule is None or molecule.GetNumAtoms() == 0:
+        raise InvalidMolecularInputError(f"{role} SMILES is invalid or atomless")
+    return molecule
 
-    sims = dict(_zero)
+
+def _fingerprint_factory(name: str):
+    """Resolve a generator API so compatibility fallback is testable."""
+
+    return getattr(rdFingerprintGenerator, name)
+
+
+def _checked_tanimoto(
+    feature: str,
+    implementation: str,
+    fingerprints: Callable[[], tuple[object, object]],
+) -> float:
+    """Calculate one finite Tanimoto value or raise a typed failure."""
 
     try:
-        gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
-        sims["morgan_tanimoto"] = DataStructs.TanimotoSimilarity(
-            gen.GetFingerprint(mol1), gen.GetFingerprint(mol2))
-    except Exception as e:
-        print(f"[WARN] Morgan fingerprint error: {e}")
+        fingerprint_a, fingerprint_b = fingerprints()
+        value = float(
+            DataStructs.TanimotoSimilarity(fingerprint_a, fingerprint_b)
+        )
+    except _PROVIDER_EXCEPTIONS as exc:
+        raise FingerprintCalculationError(
+            feature,
+            implementation,
+            f"{type(exc).__name__}: {exc}",
+        ) from exc
+    if not math.isfinite(value) or not 0.0 <= value <= 1.0:
+        raise FingerprintCalculationError(
+            feature,
+            implementation,
+            f"invalid Tanimoto value {value!r}",
+        )
+    return value
 
+
+def _calculate_fingerprint_result(
+    smiles1: object,
+    smiles2: object,
+) -> _FingerprintCalculation:
+    """Calculate fingerprints with implementation and fallback provenance."""
+
+    mol1 = _parse_molecular_input(smiles1, "first molecule")
+    mol2 = _parse_molecular_input(smiles2, "second molecule")
+    values: dict[str, float] = {}
+    implementations: dict[str, str] = {}
+    fallback_reasons: dict[str, str] = {}
+
+    morgan_implementation = "rdFingerprintGenerator.GetMorganGenerator"
     try:
-        feat_inv = rdFingerprintGenerator.GetMorganFeatureAtomInvGen()
-        gen_feat = rdFingerprintGenerator.GetMorganGenerator(
-            radius=2,
-            fpSize=2048,
-            atomInvariantsGenerator=feat_inv,
+        morgan_factory = _fingerprint_factory("GetMorganGenerator")
+        morgan = morgan_factory(radius=2, fpSize=2048)
+    except _PROVIDER_EXCEPTIONS as exc:
+        raise FingerprintCalculationError(
+            "morgan_tanimoto",
+            morgan_implementation,
+            f"{type(exc).__name__}: {exc}",
+        ) from exc
+    values["morgan_tanimoto"] = _checked_tanimoto(
+        "morgan_tanimoto",
+        morgan_implementation,
+        lambda: (morgan.GetFingerprint(mol1), morgan.GetFingerprint(mol2)),
+    )
+    implementations["morgan_tanimoto"] = morgan_implementation
+
+    feature_implementation = (
+        "rdFingerprintGenerator.GetMorganGenerator(atomInvariantsGenerator)"
+    )
+    try:
+        feature_invariant_factory = _fingerprint_factory(
+            "GetMorganFeatureAtomInvGen"
         )
     except AttributeError:
-        gen_feat = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048, useFeatures=True)
-    try:
-        sims["featmorgan_tanimoto"] = DataStructs.TanimotoSimilarity(
-            gen_feat.GetFingerprint(mol1), gen_feat.GetFingerprint(mol2))
-    except Exception as e:
-        print(f"[WARN] Feature Morgan fingerprint error: {e}")
-
-    try:
-        gen_ap = rdFingerprintGenerator.GetAtomPairGenerator(fpSize=2048)
-        sims["atompair_tanimoto"] = DataStructs.TanimotoSimilarity(
-            gen_ap.GetFingerprint(mol1), gen_ap.GetFingerprint(mol2))
-    except Exception:
+        feature_implementation = (
+            "rdMolDescriptors.GetMorganFingerprintAsBitVect(useFeatures=True)"
+        )
+        fallback_reasons["featmorgan_tanimoto"] = (
+            "missing_factory:GetMorganFeatureAtomInvGen"
+        )
+        feature_fingerprints = lambda: (
+            rdMolDescriptors.GetMorganFingerprintAsBitVect(
+                mol1, radius=2, nBits=2048, useFeatures=True
+            ),
+            rdMolDescriptors.GetMorganFingerprintAsBitVect(
+                mol2, radius=2, nBits=2048, useFeatures=True
+            ),
+        )
+    else:
         try:
-            sims["atompair_tanimoto"] = DataStructs.TanimotoSimilarity(
-                    Pairs.GetAtomPairFingerprintAsBitVect(mol1),
-                    Pairs.GetAtomPairFingerprintAsBitVect(mol2))
-        except Exception as e:
-            print(f"[WARN] AtomPair fingerprint error: {e}")
+            feature_factory = _fingerprint_factory("GetMorganGenerator")
+            feature_morgan = feature_factory(
+                radius=2,
+                fpSize=2048,
+                atomInvariantsGenerator=feature_invariant_factory(),
+            )
+        except _PROVIDER_EXCEPTIONS as exc:
+            raise FingerprintCalculationError(
+                "featmorgan_tanimoto",
+                feature_implementation,
+                f"{type(exc).__name__}: {exc}",
+            ) from exc
+        feature_fingerprints = lambda: (
+            feature_morgan.GetFingerprint(mol1),
+            feature_morgan.GetFingerprint(mol2),
+        )
+    values["featmorgan_tanimoto"] = _checked_tanimoto(
+        "featmorgan_tanimoto",
+        feature_implementation,
+        feature_fingerprints,
+    )
+    implementations["featmorgan_tanimoto"] = feature_implementation
 
+    atom_pair_implementation = (
+        "rdFingerprintGenerator.GetAtomPairGenerator"
+    )
     try:
-        sims["rdk_tanimoto"] = DataStructs.TanimotoSimilarity(
-            Chem.RDKFingerprint(mol1), Chem.RDKFingerprint(mol2))
-    except Exception as e:
-        print(f"[WARN] RDKFingerprint error: {e}")
-
-    try:
-        gen_tt = rdFingerprintGenerator.GetTopologicalTorsionGenerator(fpSize=2048)
-        sims["torsion_tanimoto"] = DataStructs.TanimotoSimilarity(
-            gen_tt.GetFingerprint(mol1), gen_tt.GetFingerprint(mol2))
-    except Exception:
+        atom_pair_factory = _fingerprint_factory("GetAtomPairGenerator")
+    except AttributeError:
+        atom_pair_implementation = (
+            "rdMolDescriptors.GetHashedAtomPairFingerprintAsBitVect"
+        )
+        fallback_reasons["atompair_tanimoto"] = (
+            "missing_factory:GetAtomPairGenerator"
+        )
+        atom_pair_fingerprints = lambda: (
+            rdMolDescriptors.GetHashedAtomPairFingerprintAsBitVect(mol1, nBits=2048),
+            rdMolDescriptors.GetHashedAtomPairFingerprintAsBitVect(mol2, nBits=2048),
+        )
+    else:
         try:
-            sims["torsion_tanimoto"] = DataStructs.TanimotoSimilarity(
-                    Torsions.GetTopologicalTorsionFingerprintAsBitVect(mol1),
-                    Torsions.GetTopologicalTorsionFingerprintAsBitVect(mol2))
-        except Exception as e:
-            print(f"[WARN] Torsion fingerprint error: {e}")
+            atom_pair = atom_pair_factory(fpSize=2048)
+        except _PROVIDER_EXCEPTIONS as exc:
+            raise FingerprintCalculationError(
+                "atompair_tanimoto",
+                atom_pair_implementation,
+                f"{type(exc).__name__}: {exc}",
+            ) from exc
+        atom_pair_fingerprints = lambda: (
+            atom_pair.GetFingerprint(mol1),
+            atom_pair.GetFingerprint(mol2),
+        )
+    values["atompair_tanimoto"] = _checked_tanimoto(
+        "atompair_tanimoto",
+        atom_pair_implementation,
+        atom_pair_fingerprints,
+    )
+    implementations["atompair_tanimoto"] = atom_pair_implementation
 
+    rdk_implementation = "Chem.RDKFingerprint"
+    values["rdk_tanimoto"] = _checked_tanimoto(
+        "rdk_tanimoto",
+        rdk_implementation,
+        lambda: (Chem.RDKFingerprint(mol1), Chem.RDKFingerprint(mol2)),
+    )
+    implementations["rdk_tanimoto"] = rdk_implementation
+
+    torsion_implementation = (
+        "rdFingerprintGenerator.GetTopologicalTorsionGenerator"
+    )
     try:
-        sims["layered_tanimoto"] = DataStructs.TanimotoSimilarity(
-            Chem.LayeredFingerprint(mol1), Chem.LayeredFingerprint(mol2))
-    except Exception as e:
-        print(f"[WARN] Layered fingerprint error: {e}")
+        torsion_factory = _fingerprint_factory(
+            "GetTopologicalTorsionGenerator"
+        )
+    except AttributeError:
+        torsion_implementation = (
+            "rdMolDescriptors.GetHashedTopologicalTorsionFingerprintAsBitVect"
+        )
+        fallback_reasons["torsion_tanimoto"] = (
+            "missing_factory:GetTopologicalTorsionGenerator"
+        )
+        torsion_fingerprints = lambda: (
+            rdMolDescriptors.GetHashedTopologicalTorsionFingerprintAsBitVect(mol1, nBits=2048),
+            rdMolDescriptors.GetHashedTopologicalTorsionFingerprintAsBitVect(mol2, nBits=2048),
+        )
+    else:
+        try:
+            torsion = torsion_factory(fpSize=2048)
+        except _PROVIDER_EXCEPTIONS as exc:
+            raise FingerprintCalculationError(
+                "torsion_tanimoto",
+                torsion_implementation,
+                f"{type(exc).__name__}: {exc}",
+            ) from exc
+        torsion_fingerprints = lambda: (
+            torsion.GetFingerprint(mol1),
+            torsion.GetFingerprint(mol2),
+        )
+    values["torsion_tanimoto"] = _checked_tanimoto(
+        "torsion_tanimoto",
+        torsion_implementation,
+        torsion_fingerprints,
+    )
+    implementations["torsion_tanimoto"] = torsion_implementation
 
-    try:
-        sims["maccs_tanimoto"] = DataStructs.TanimotoSimilarity(
-            MACCSkeys.GenMACCSKeys(mol1), MACCSkeys.GenMACCSKeys(mol2))
-    except Exception as e:
-        print(f"[WARN] MACCS fingerprint error: {e}")
+    layered_implementation = "Chem.LayeredFingerprint"
+    values["layered_tanimoto"] = _checked_tanimoto(
+        "layered_tanimoto",
+        layered_implementation,
+        lambda: (
+            Chem.LayeredFingerprint(mol1),
+            Chem.LayeredFingerprint(mol2),
+        ),
+    )
+    implementations["layered_tanimoto"] = layered_implementation
 
-    return sims
+    maccs_implementation = "MACCSkeys.GenMACCSKeys"
+    values["maccs_tanimoto"] = _checked_tanimoto(
+        "maccs_tanimoto",
+        maccs_implementation,
+        lambda: (MACCSkeys.GenMACCSKeys(mol1), MACCSkeys.GenMACCSKeys(mol2)),
+    )
+    implementations["maccs_tanimoto"] = maccs_implementation
+
+    return _FingerprintCalculation(values, implementations, fallback_reasons)
+
+
+def calculate_fingerprint_similarities(
+    smiles1: str,
+    smiles2: str,
+) -> dict[str, float]:
+    """Calculate seven Tanimoto similarities.
+
+    Successful values and public output keys are unchanged. Invalid molecular
+    input raises :class:`InvalidMolecularInputError`; provider failures raise
+    :class:`FingerprintCalculationError` instead of fabricating numerical
+    zeros. Genuine calculated zeros remain valid.
+    """
+
+    return _calculate_fingerprint_result(smiles1, smiles2).values
 
 
 # ============================================================
 # MCS FEATURES
 # ============================================================
 
-def calculate_mcs_features(smiles1: str, smiles2: str) -> dict:
-    """
-    Calculate auditable Maximum Common Substructure (MCS) features.
+def _calculate_mcs_result(smiles1: object, smiles2: object) -> _MCSCalculation:
+    """Calculate a complete and internally consistent MCS result."""
+
+    mol1 = _parse_molecular_input(smiles1, "first molecule")
+    mol2 = _parse_molecular_input(smiles2, "second molecule")
+    size_a, size_b = mol1.GetNumAtoms(), mol2.GetNumAtoms()
+    implementation = "rdFMCS.FindMCS"
+    try:
+        result = rdFMCS.FindMCS([mol1, mol2], timeout=5)
+    except _PROVIDER_EXCEPTIONS as exc:
+        raise MCSCalculationError(
+            f"{implementation} failed: {type(exc).__name__}: {exc}"
+        ) from exc
+
+    try:
+        canceled = bool(result.canceled)
+        smarts = str(result.smartsString)
+        mcs_size = int(result.numAtoms)
+    except (AttributeError, TypeError, ValueError, OverflowError) as exc:
+        raise MCSCalculationError(
+            f"{implementation} returned an invalid result contract: "
+            f"{type(exc).__name__}: {exc}"
+        ) from exc
+    if canceled:
+        raise MCSCalculationError(
+            f"{implementation} was canceled or timed out before completion"
+        )
+    if mcs_size < 0 or mcs_size > min(size_a, size_b):
+        raise MCSCalculationError(
+            f"{implementation} returned inconsistent atom count {mcs_size}"
+        )
+    if mcs_size == 0:
+        if smarts:
+            raise MCSCalculationError(
+                f"{implementation} returned SMARTS for a zero-atom result"
+            )
+        return _MCSCalculation(
+            {
+                "size_A": size_a,
+                "size_B": size_b,
+                "mcs_size": 0,
+                "mcs_tanimoto": 0.0,
+                "mcs_overlap": 0.0,
+            },
+            implementation,
+            "complete_no_match",
+        )
+    if not smarts:
+        raise MCSCalculationError(
+            f"{implementation} returned no SMARTS for {mcs_size} atoms"
+        )
+    try:
+        pattern = Chem.MolFromSmarts(smarts)
+    except _PROVIDER_EXCEPTIONS as exc:
+        raise MCSCalculationError(
+            f"{implementation} returned invalid SMARTS: "
+            f"{type(exc).__name__}: {exc}"
+        ) from exc
+    if pattern is None or pattern.GetNumAtoms() != mcs_size:
+        raise MCSCalculationError(
+            f"{implementation} returned inconsistent SMARTS and atom count"
+        )
+
+    denominator = size_a + size_b - mcs_size
+    if denominator <= 0 or min(size_a, size_b) <= 0:
+        raise MCSCalculationError(
+            f"{implementation} returned invalid formula support values"
+        )
+    return _MCSCalculation(
+        {
+            "size_A": size_a,
+            "size_B": size_b,
+            "mcs_size": mcs_size,
+            "mcs_tanimoto": mcs_size / denominator,
+            "mcs_overlap": mcs_size / min(size_a, size_b),
+        },
+        implementation,
+        "complete",
+    )
+
+
+def calculate_mcs_features(smiles1: str, smiles2: str) -> dict[str, int | float]:
+    """Calculate auditable Maximum Common Substructure (MCS) features.
 
     size_A and size_B are the atom counts used to derive:
     mcs_tanimoto = mcs_size / (size_A + size_B - mcs_size)
     mcs_overlap  = mcs_size / min(size_A, size_B)
+
+    Invalid molecular inputs and provider failures raise typed exceptions.
+    A genuine completed no-match result preserves the historical zero-valued
+    MCS keys. Canceled, partial, or internally inconsistent provider results
+    are rejected.
     """
-    _zero = {
-        "size_A": 0,
-        "size_B": 0,
-        "mcs_size": 0,
-        "mcs_tanimoto": 0.0,
-        "mcs_overlap": 0.0,
-    }
 
-    mol1 = Chem.MolFromSmiles(smiles1)
-    mol2 = Chem.MolFromSmiles(smiles2)
-    if mol1 is None or mol2 is None:
-        return _zero
-    n1, n2 = mol1.GetNumAtoms(), mol2.GetNumAtoms()
-
-    try:
-        result = rdFMCS.FindMCS([mol1, mol2], timeout=5)
-        if not result.smartsString or result.numAtoms == 0:
-            return {**_zero, "size_A": n1, "size_B": n2}
-
-        n = result.numAtoms
-        return {
-            "size_A":       n1,
-            "size_B":       n2,
-            "mcs_size":     n,
-            "mcs_tanimoto": n / (n1 + n2 - n) if (n1 + n2 - n) > 0 else 0.0,
-            "mcs_overlap":  n / min(n1, n2) if min(n1, n2) > 0 else 0.0,
-        }
-    except Exception:
-        return {**_zero, "size_A": n1, "size_B": n2}
+    return _calculate_mcs_result(smiles1, smiles2).values
 
 
 # ============================================================
@@ -269,6 +578,358 @@ def _load_feature_input(tag: str, sampled: bool = False) -> pd.DataFrame:
     return compounds_df
 
 
+def _canonical_reference_input_sha256(
+    frame: pd.DataFrame,
+    id_column: str,
+    smiles_column: str,
+    reference_name: str,
+    reference_smiles: str,
+) -> str:
+    """Hash the ordered molecular identities used by the calculation."""
+
+    document = {
+        "molecules": [
+            {
+                "identifier": str(row[id_column]),
+                "smiles": str(row[smiles_column]),
+            }
+            for _, row in frame.iterrows()
+        ],
+        "reference_name": reference_name,
+        "reference_smiles": reference_smiles,
+    }
+    payload = json.dumps(
+        document,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _reference_calculation_provenance(
+    fingerprint_results: list[_FingerprintCalculation],
+    mcs_results: list[_MCSCalculation],
+) -> dict[str, object]:
+    """Summarize implementations, fallbacks, and completion states."""
+
+    fingerprints: dict[str, object] = {}
+    for feature in FINGERPRINT_COLUMNS:
+        implementations = Counter(
+            result.implementations[feature] for result in fingerprint_results
+        )
+        fallback_reasons = Counter(
+            result.fallback_reasons[feature]
+            for result in fingerprint_results
+            if feature in result.fallback_reasons
+        )
+        fingerprints[feature] = {
+            "implementation_counts": dict(sorted(implementations.items())),
+            "fallback_reason_counts": dict(sorted(fallback_reasons.items())),
+        }
+    return {
+        "fingerprints": fingerprints,
+        "mcs": {
+            "implementation_counts": dict(sorted(Counter(
+                result.implementation for result in mcs_results
+            ).items())),
+            "status_counts": dict(sorted(Counter(
+                result.status for result in mcs_results
+            ).items())),
+        },
+    }
+
+
+def _validate_reference_table(
+    frame: pd.DataFrame,
+    *,
+    expected_rows: int,
+    formula_tolerance: float,
+) -> None:
+    """Validate identity, completeness, ranges, and MCS consistency."""
+
+    if expected_rows <= 0 or len(frame) != expected_rows:
+        raise ReferenceFeatureValidationError(
+            f"Expected {expected_rows} reference-feature rows; got {len(frame)}"
+        )
+    if tuple(frame.columns) != REFERENCE_OUTPUT_COLUMNS:
+        raise ReferenceFeatureValidationError(
+            "Reference-feature columns do not match the publication contract"
+        )
+    if frame.isna().any().any():
+        raise ReferenceFeatureValidationError(
+            "Reference-feature table contains missing values"
+        )
+    for column in REFERENCE_IDENTITY_COLUMNS:
+        if any(not str(value).strip() for value in frame[column]):
+            raise ReferenceFeatureValidationError(
+                f"Reference-feature identity column {column!r} contains an empty value"
+            )
+    identifiers = frame["molecule_identifier"].map(str)
+    if identifiers.duplicated().any():
+        raise ReferenceFeatureValidationError(
+            "Reference-feature molecule identifiers must be unique"
+        )
+
+    numeric_columns = (
+        *FINGERPRINT_COLUMNS,
+        *REFERENCE_SUPPORT_COLUMNS,
+        *MCS_COLUMNS,
+    )
+    numeric = frame.loc[:, list(numeric_columns)].apply(
+        pd.to_numeric,
+        errors="coerce",
+    )
+    if numeric.isna().any().any():
+        raise ReferenceFeatureValidationError(
+            "Reference-feature table contains non-numeric values"
+        )
+    if any(
+        not math.isfinite(float(value))
+        for column in numeric_columns
+        for value in numeric[column]
+    ):
+        raise ReferenceFeatureValidationError(
+            "Reference-feature table contains non-finite values"
+        )
+
+    for column in REFERENCE_SUPPORT_COLUMNS:
+        if (numeric[column] <= 0).any() or ((numeric[column] % 1) != 0).any():
+            raise ReferenceFeatureValidationError(
+                f"Reference-feature support column {column!r} must contain "
+                "positive integers"
+            )
+    if (numeric["mcs_size"] < 0).any() or (
+        (numeric["mcs_size"] % 1) != 0
+    ).any():
+        raise ReferenceFeatureValidationError(
+            "mcs_size must contain non-negative integers"
+        )
+    if (
+        numeric["mcs_size"]
+        > numeric.loc[:, list(REFERENCE_SUPPORT_COLUMNS)].min(axis=1)
+    ).any():
+        raise ReferenceFeatureValidationError(
+            "mcs_size exceeds molecular support"
+        )
+
+    for index, row in frame.iterrows():
+        try:
+            molecule = _parse_molecular_input(
+                row["molecule_smiles"],
+                f"published molecule at row {index}",
+            )
+            reference = _parse_molecular_input(
+                row["reference_smiles"],
+                f"published reference at row {index}",
+            )
+        except InvalidMolecularInputError as exc:
+            raise ReferenceFeatureValidationError(str(exc)) from exc
+        if int(numeric.loc[index, "size_A"]) != molecule.GetNumAtoms() or int(
+            numeric.loc[index, "size_B"]
+        ) != reference.GetNumAtoms():
+            raise ReferenceFeatureValidationError(
+                f"Molecular support values disagree with SMILES at row {index}"
+            )
+
+    bounded_columns = (*FINGERPRINT_COLUMNS, "mcs_tanimoto", "mcs_overlap")
+    for column in bounded_columns:
+        if ((numeric[column] < 0.0) | (numeric[column] > 1.0)).any():
+            raise ReferenceFeatureValidationError(
+                f"Reference-feature column {column!r} is outside [0, 1]"
+            )
+
+    for index, row in numeric.iterrows():
+        size_a = int(row["size_A"])
+        size_b = int(row["size_B"])
+        mcs_size = int(row["mcs_size"])
+        expected_tanimoto = mcs_size / (size_a + size_b - mcs_size)
+        expected_overlap = mcs_size / min(size_a, size_b)
+        if not math.isclose(
+            float(row["mcs_tanimoto"]),
+            expected_tanimoto,
+            rel_tol=0.0,
+            abs_tol=formula_tolerance,
+        ) or not math.isclose(
+            float(row["mcs_overlap"]),
+            expected_overlap,
+            rel_tol=0.0,
+            abs_tol=formula_tolerance,
+        ):
+            raise ReferenceFeatureValidationError(
+                f"MCS formula inconsistency at row {index}"
+            )
+
+
+def _sha256_file(path: Path) -> str:
+    """Return the SHA-256 digest of one staged artifact."""
+
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _strict_reference_json(path: Path, document: object) -> None:
+    """Write deterministic JSON while rejecting non-finite values."""
+
+    with path.open("w", encoding="utf-8", newline="\n") as stream:
+        json.dump(
+            document,
+            stream,
+            ensure_ascii=False,
+            indent=2,
+            sort_keys=True,
+            allow_nan=False,
+        )
+        stream.write("\n")
+
+
+def _write_staged_reference_artifacts(
+    staged_dir: Path,
+    frame: pd.DataFrame,
+    metadata: dict[str, object],
+    *,
+    csv_name: str,
+    metadata_name: str,
+) -> tuple[dict[str, Path], dict[str, object]]:
+    """Write, reread, and validate staged reference-feature artifacts."""
+
+    rounded = frame.round(REFERENCE_FLOAT_DECIMALS)
+    _validate_reference_table(
+        rounded,
+        expected_rows=len(frame),
+        formula_tolerance=0.5 * 10 ** (-REFERENCE_FLOAT_DECIMALS) + 1e-12,
+    )
+    csv_path = staged_dir / csv_name
+    rounded.to_csv(csv_path, index=False, lineterminator="\n")
+    reread = pd.read_csv(
+        csv_path,
+        dtype=dict.fromkeys(REFERENCE_IDENTITY_COLUMNS, str),
+        keep_default_na=False,
+    )
+    for column in REFERENCE_IDENTITY_COLUMNS:
+        if reread[column].tolist() != rounded[column].map(str).tolist():
+            raise ReferenceFeatureValidationError(
+                f"Staged reference-feature identity changed in {column!r}"
+            )
+    _validate_reference_table(
+        reread,
+        expected_rows=len(frame),
+        formula_tolerance=0.5 * 10 ** (-REFERENCE_FLOAT_DECIMALS) + 1e-12,
+    )
+
+    published_metadata = dict(metadata)
+    published_metadata["file_byte_sha256"] = {
+        csv_name: _sha256_file(csv_path),
+    }
+    published_metadata["output_table"] = {
+        "columns": list(rounded.columns),
+        "row_count": len(rounded),
+        "null_cells": 0,
+        "calculated_zero_counts": {
+            column: int((frame[column] == 0.0).sum())
+            for column in (*FINGERPRINT_COLUMNS, *MCS_COLUMNS)
+        },
+    }
+    metadata_path = staged_dir / metadata_name
+    _strict_reference_json(metadata_path, published_metadata)
+    with metadata_path.open("r", encoding="utf-8") as stream:
+        reloaded_metadata = json.load(stream)
+    if reloaded_metadata != published_metadata:
+        raise ReferenceFeatureValidationError(
+            "Staged reference-feature metadata failed round-trip validation"
+        )
+    return {"csv": csv_path, "metadata": metadata_path}, published_metadata
+
+
+def _publish_reference_artifacts(
+    tag: str,
+    output_dir: Path,
+    staged_dir: Path,
+    files: dict[str, Path],
+    metadata: dict[str, object],
+) -> None:
+    """Promote reference artifacts and manifest transactionally."""
+
+    dataset_root = output_dir.parent.parent
+    dataset_root.parent.mkdir(parents=True, exist_ok=True)
+    backup_dir = Path(tempfile.mkdtemp(
+        prefix=".hddflyzer-reference-backup-",
+        dir=dataset_root.parent,
+    ))
+    manifest = dataset_root / "manifest.json"
+    summary = dataset_root / "workflow_summary.md"
+    legacy_metadata = output_dir / "reference_features_metadata.json"
+    targets = {key: output_dir / path.name for key, path in files.items()}
+    protected = [*targets.values(), legacy_metadata, manifest, summary]
+    backups: dict[Path, Path] = {}
+    touched: list[Path] = []
+    retain_backups = False
+    output_dir_existed = output_dir.exists()
+    try:
+        for target in protected:
+            if target.exists():
+                backup = backup_dir / f"{len(backups):03d}-{target.name}"
+                shutil.copy2(target, backup)
+                backups[target] = backup
+        output_dir.mkdir(parents=True, exist_ok=True)
+        for key, source in files.items():
+            target = targets[key]
+            touched.append(target)
+            os.replace(source, target)
+        if legacy_metadata.exists():
+            touched.append(legacy_metadata)
+            legacy_metadata.unlink()
+        touched.extend((manifest, summary))
+        update_manifest(
+            tag,
+            "chem.reference_features",
+            [str(targets["csv"]), str(targets["metadata"])],
+            metadata,
+        )
+    except BaseException as exc:
+        failures: list[str] = []
+        retain_backups = bool(touched)
+        for target in reversed(touched):
+            try:
+                if target in backups:
+                    os.replace(backups[target], target)
+                else:
+                    target.unlink(missing_ok=True)
+            except BaseException as restore_exc:  # noqa: BLE001 - continue rollback
+                failures.append(
+                    f"{target}: {type(restore_exc).__name__}: {restore_exc}"
+                )
+        retain_backups = bool(failures)
+        if not output_dir_existed:
+            try:
+                output_dir.rmdir()
+            except OSError:
+                pass
+        if failures:
+            message = (
+                f"Reference-feature publication failed; rollback incomplete: {exc}. "
+                f"Recovery directory retained: {backup_dir}. "
+                f"Restoration failures: {'; '.join(failures)}"
+            )
+        else:
+            message = (
+                "Reference-feature publication failed and prior outputs were "
+                f"restored: {exc}"
+            )
+        if not isinstance(exc, Exception):
+            exc.add_note(message)
+            raise
+        raise ReferenceFeaturePublicationError(message) from exc
+    finally:
+        shutil.rmtree(staged_dir, ignore_errors=True)
+        if not retain_backups:
+            shutil.rmtree(backup_dir, ignore_errors=True)
+
+
 def run(
     tag: str,
     sampled: bool = False,
@@ -300,20 +961,32 @@ def run_reference_features(
     reference_smiles: str | None = None,
     sampled: bool = False,
 ) -> bool:
-    """
-    Calculate molecule-reference similarity features for a given tag.
+    """Calculate and transactionally publish reference similarity features.
 
     Each output row is a dyadic observation: one dataset molecule compared
-    against one named reference molecule.
+    against one named reference molecule. Successful numerical values, formulas,
+    parameters, and public CSV keys are unchanged. Invalid input, provider
+    failure, incomplete MCS results, or artifact-contract failure now fail the
+    operation explicitly and preserve the previously current artifacts.
     """
     reference_name = resolve_reference_name(reference_name) or reference_name
+    if not isinstance(reference_name, str) or not reference_name.strip():
+        print("[ERROR] Reference name must be a nonempty string")
+        return False
     if reference_smiles is None and reference_name not in REFERENCE_MOLECULES:
         print(f"[ERROR] Unknown reference molecule: {reference_name}")
         list_reference_molecules()
         print("Or provide a custom reference with: --reference-smiles SMILES")
         return False
-    if reference_smiles is not None and Chem.MolFromSmiles(reference_smiles) is None:
-        print(f"[ERROR] Invalid reference SMILES: {reference_smiles}")
+    ref_smiles = (
+        REFERENCE_MOLECULES[reference_name]
+        if reference_smiles is None
+        else reference_smiles
+    )
+    try:
+        _parse_molecular_input(ref_smiles, "reference molecule")
+    except InvalidMolecularInputError as exc:
+        print(f"[ERROR] {exc}")
         return False
 
     try:
@@ -321,36 +994,61 @@ def run_reference_features(
     except (FileNotFoundError, ValueError) as e:
         print(f"[ERROR] {e}")
         return False
+    if compounds_df.empty:
+        print("[ERROR] No valid molecular inputs are available")
+        return False
 
-    ref_smiles = reference_smiles or REFERENCE_MOLECULES[reference_name]
-    out_dir = get_path("reference_features", tag)
-    os.makedirs(out_dir, exist_ok=True)
+    out_dir = Path(get_path("reference_features", tag))
 
     reference_slug = sanitize_tag(reference_name)
-    output_csv = os.path.join(out_dir, f"reference_features_{reference_slug}.csv")
-    metadata_path = os.path.join(
-        out_dir, f"reference_features_{reference_slug}_metadata.json")
+    csv_name = f"reference_features_{reference_slug}.csv"
+    metadata_name = f"reference_features_{reference_slug}_metadata.json"
+    output_csv = out_dir / csv_name
 
-    smiles_col = find_smiles_column(compounds_df)
-    id_col = find_id_column(compounds_df)
+    try:
+        smiles_col = find_smiles_column(compounds_df)
+        id_col = find_id_column(compounds_df)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}")
+        return False
 
     print(f"[INFO] Tag: {tag}")
     print(f"[INFO] Reference: {reference_name}")
     print(f"[INFO] Input: registry{' + sampled_ids' if sampled else ''}")
 
-    rows = []
+    rows: list[dict[str, object]] = []
+    fingerprint_results: list[_FingerprintCalculation] = []
+    mcs_results: list[_MCSCalculation] = []
     print("Progress: ", end="", flush=True)
     for idx, (_, row) in enumerate(compounds_df.iterrows()):
         smiles = row[smiles_col]
+        identifier = row[id_col]
+        if pd.isna(identifier) or not str(identifier).strip():
+            print(f"\n[ERROR] Empty molecular identifier at input row {idx}")
+            return False
+        try:
+            fingerprint_result = _calculate_fingerprint_result(
+                smiles,
+                ref_smiles,
+            )
+            mcs_result = _calculate_mcs_result(smiles, ref_smiles)
+        except ReferenceFeatureError as exc:
+            print(
+                f"\n[ERROR] Reference-feature calculation failed for "
+                f"{identifier!r}: {exc}"
+            )
+            return False
         features = {
-            "molecule_identifier": row[id_col],
+            "molecule_identifier": identifier,
             "molecule_smiles": smiles,
             "reference_name": reference_name,
             "reference_smiles": ref_smiles,
         }
-        features.update(calculate_fingerprint_similarities(smiles, ref_smiles))
-        features.update(calculate_mcs_features(smiles, ref_smiles))
+        features.update(fingerprint_result.values)
+        features.update(mcs_result.values)
         rows.append(features)
+        fingerprint_results.append(fingerprint_result)
+        mcs_results.append(mcs_result)
 
         print("Y", end="", flush=True)
         if (idx + 1) % 50 == 0:
@@ -361,19 +1059,19 @@ def run_reference_features(
     if len(compounds_df) % 50 != 0:
         print(f" {len(compounds_df)}/{len(compounds_df)}")
 
-    ref_df = pd.DataFrame(rows).fillna(0).round(REFERENCE_FLOAT_DECIMALS)
-    ref_df.to_csv(output_csv, index=False)
+    ref_df = pd.DataFrame(rows, columns=REFERENCE_OUTPUT_COLUMNS)
+    try:
+        _validate_reference_table(
+            ref_df,
+            expected_rows=len(compounds_df),
+            formula_tolerance=1e-12,
+        )
+    except ReferenceFeatureValidationError as exc:
+        print(f"[ERROR] {exc}")
+        return False
 
-    identity_cols = (
-        "molecule_identifier", "molecule_smiles",
-        "reference_name", "reference_smiles",
-    )
-    support_cols = ("size_A", "size_B")
-    n_feat = len([
-        c for c in ref_df.columns
-        if c not in identity_cols + support_cols
-    ])
-    metadata = {
+    n_feat = len((*FINGERPRINT_COLUMNS, *MCS_COLUMNS))
+    metadata: dict[str, object] = {
         "tag": tag,
         "feature_scope": "dyadic_reference_similarity",
         "reference": reference_name,
@@ -382,7 +1080,16 @@ def run_reference_features(
         "n_pairs": len(ref_df),
         "n_features": int(n_feat),
         "float_decimals": REFERENCE_FLOAT_DECIMALS,
-        "support_columns": list(support_cols),
+        "identity_columns": list(REFERENCE_IDENTITY_COLUMNS),
+        "support_columns": list(REFERENCE_SUPPORT_COLUMNS),
+        "feature_columns": [*FINGERPRINT_COLUMNS, *MCS_COLUMNS],
+        "input_canonical_sha256": _canonical_reference_input_sha256(
+            compounds_df,
+            id_col,
+            smiles_col,
+            reference_name,
+            ref_smiles,
+        ),
         "chemistry_backend": {
             "rdkit_available": True,
             "rdkit_version": rdBase.rdkitVersion,
@@ -399,14 +1106,48 @@ def run_reference_features(
                 "mcs_overlap_formula": "mcs_size / min(size_A, size_B)",
             },
         },
-        "files": {"csv": os.path.basename(output_csv)},
+        "calculation_provenance": _reference_calculation_provenance(
+            fingerprint_results,
+            mcs_results,
+        ),
+        "failure_contract": {
+            "invalid_molecule": "operation_fails_without_publication",
+            "provider_error": "operation_fails_without_publication",
+            "mcs_incomplete": "operation_fails_without_publication",
+            "missing_value": "operation_fails_without_publication",
+        },
+        "files": {"csv": csv_name, "metadata": metadata_name},
     }
-    with open(metadata_path, "w", encoding="utf-8") as f:
-        json.dump(metadata, f, ensure_ascii=False, indent=2)
-    legacy_metadata_path = os.path.join(out_dir, "reference_features_metadata.json")
-    if os.path.exists(legacy_metadata_path):
-        os.remove(legacy_metadata_path)
-    update_manifest(tag, "chem.reference_features", [output_csv, metadata_path], metadata)
+
+    dataset_root = out_dir.parent.parent
+    try:
+        dataset_root.parent.mkdir(parents=True, exist_ok=True)
+        staged_dir = Path(tempfile.mkdtemp(
+            prefix=".hddflyzer-reference-stage-",
+            dir=dataset_root.parent,
+        ))
+    except OSError as exc:
+        print(f"[ERROR] Cannot create reference-feature staging area: {exc}")
+        return False
+    try:
+        files, published_metadata = _write_staged_reference_artifacts(
+            staged_dir,
+            ref_df,
+            metadata,
+            csv_name=csv_name,
+            metadata_name=metadata_name,
+        )
+        _publish_reference_artifacts(
+            tag,
+            out_dir,
+            staged_dir,
+            files,
+            published_metadata,
+        )
+    except (OSError, ValueError, TypeError, ReferenceFeatureError) as exc:
+        shutil.rmtree(staged_dir, ignore_errors=True)
+        print(f"[ERROR] {exc}")
+        return False
 
     print(f"\n[OK] {len(ref_df)} molecule-reference pairs, {n_feat} features")
     print(f"     CSV : {output_csv}")
